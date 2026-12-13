@@ -212,17 +212,27 @@ function normalizeMidias(value: unknown): MidiaExcursao[] {
       continue;
     }
 
-    midias.push({
+    // Monta sem chaves undefined: o Firestore rejeita `undefined` na escrita,
+    // e campos ausentes não devem virar `undefined` no estado do cliente.
+    const midia: MidiaExcursao = {
       url,
       tipo,
       nome: str(raw.nome) || (tipo === "video" ? "Vídeo" : "Imagem"),
       // Mídias do Storage antigo guardavam o caminho em `path`.
       publicId: str(raw.publicId) || str(raw.path) || "",
-      largura: num(raw.largura, 0) || undefined,
-      altura: num(raw.altura, 0) || undefined,
-      duracao: num(raw.duracao, 0) || undefined,
-      bytes: num(raw.bytes, 0) || undefined,
-    });
+    };
+
+    const largura = num(raw.largura, 0);
+    const altura = num(raw.altura, 0);
+    const duracao = num(raw.duracao, 0);
+    const bytes = num(raw.bytes, 0);
+
+    if (largura > 0) midia.largura = largura;
+    if (altura > 0) midia.altura = altura;
+    if (duracao > 0) midia.duracao = duracao;
+    if (bytes > 0) midia.bytes = bytes;
+
+    midias.push(midia);
   }
 
   return midias;

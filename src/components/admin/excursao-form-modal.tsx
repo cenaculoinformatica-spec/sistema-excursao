@@ -34,6 +34,7 @@ import {
   formatarBytes,
   LIMITE_FOTO_BYTES,
   LIMITE_VIDEO_BYTES,
+  limparMidiaExcursao,
   mensagemErroUpload,
   uploadMidiaExcursao,
   validarArquivoMidia,
@@ -584,7 +585,9 @@ export function ExcursaoFormModal({
                 capacidade: Math.max(1, quarto.capacidade),
               }))
             : [],
-        midias,
+        // Sanitiza cada mídia (remove campos undefined) para o Firestore
+        // aceitar o array `midias` sem erro e persistir a galeria.
+        midias: midias.map(limparMidiaExcursao),
         observacoes: form.observacoes,
       };
 
@@ -611,6 +614,13 @@ export function ExcursaoFormModal({
           ? error.message
           : "Não foi possível salvar a excursão.",
       );
+      // Leva o alerta de erro para a frente do usuário, mesmo se ele estava
+      // rolando a seção de mídias no fim do formulário.
+      requestAnimationFrame(() => {
+        document
+          .querySelector('[role="alert"]')
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
     } finally {
       setSalvando(false);
     }
@@ -1288,10 +1298,10 @@ export function ExcursaoFormModal({
           </div>
 
           <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-            JPG, PNG ou WEBP até {formatarBytes(LIMITE_FOTO_BYTES)} · MP4 ou
-            WEBM até {formatarBytes(LIMITE_VIDEO_BYTES)}. Os arquivos são
-            enviados direto ao Cloudinary; você pode selecionar vários de uma
-            vez.
+            JPG, JPEG, JFIF, PNG ou WEBP até {formatarBytes(LIMITE_FOTO_BYTES)}{" "}
+            · MP4 ou WEBM até {formatarBytes(LIMITE_VIDEO_BYTES)}. Os arquivos
+            são enviados direto ao Cloudinary; você pode selecionar vários de
+            uma vez.
           </p>
 
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -1323,8 +1333,8 @@ export function ExcursaoFormModal({
             </button>
           </div>
           <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-            Opcional: use um link direto de imagem (.jpg, .png, .webp) ou vídeo
-            (.mp4, .webm) já hospedado em outro serviço.
+            Opcional: use um link direto de imagem (.jpg, .jpeg, .jfif, .png,
+            .webp) ou vídeo (.mp4, .webm) já hospedado em outro serviço.
           </p>
 
           {erroMidia ? (

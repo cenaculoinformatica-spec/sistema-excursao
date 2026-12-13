@@ -5,15 +5,20 @@ export const LIMITE_FOTO_BYTES = 10 * 1024 * 1024;
 /** Limite de tamanho por vídeo (100 MB). */
 export const LIMITE_VIDEO_BYTES = 100 * 1024 * 1024;
 
-export const MIME_FOTO = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MIME_FOTO = [
+  "image/jpeg",
+  "image/jfif",
+  "image/png",
+  "image/webp",
+] as const;
 export const MIME_VIDEO = ["video/mp4", "video/webm"] as const;
 
 /** Extensões aceitas quando o navegador não informa o MIME do arquivo. */
-const EXTENSOES_FOTO = ["jpg", "jpeg", "png", "webp"] as const;
+const EXTENSOES_FOTO = ["jpg", "jpeg", "jfif", "png", "webp"] as const;
 const EXTENSOES_VIDEO = ["mp4", "webm"] as const;
 
 /** Valor do atributo `accept` do input de arquivos. */
-export const ACCEPT_MIDIA = [...MIME_FOTO, ...MIME_VIDEO].join(",");
+export const ACCEPT_MIDIA = [...MIME_FOTO, ...MIME_VIDEO, ".jfif"].join(",");
 
 /** Nome do cloud e preset unsigned do Cloudinary (com defaults do projeto). */
 export const CLOUDINARY_CLOUD_NAME = (
@@ -84,7 +89,7 @@ export function validarArquivoMidia(arquivo: File): string | null {
   const tipo = classificarArquivo(arquivo);
 
   if (!tipo) {
-    return `${arquivo.name}: formato não aceito. Envie JPG, PNG, WEBP, MP4 ou WEBM.`;
+    return `${arquivo.name}: formato não aceito. Envie JPG, JPEG, JFIF, PNG, WEBP, MP4 ou WEBM.`;
   }
 
   const limite = tipo === "imagem" ? LIMITE_FOTO_BYTES : LIMITE_VIDEO_BYTES;
@@ -211,7 +216,7 @@ export async function uploadMidiaExcursao({
 
   if (!tipo) {
     throw new Error(
-      `${arquivo.name}: formato não aceito. Envie JPG, PNG, WEBP, MP4 ou WEBM.`,
+      `${arquivo.name}: formato não aceito. Envie JPG, JPEG, JFIF, PNG, WEBP, MP4 ou WEBM.`,
     );
   }
 
@@ -229,14 +234,43 @@ export async function uploadMidiaExcursao({
   const resposta = await enviarParaCloudinary(arquivo, onProgress);
   onProgress?.(100);
 
-  return {
+  // Monta o objeto sem chaves `undefined`: o Firestore rejeita valores
+  // undefined no documento ("Unsupported field value: undefined"), o que
+  // fazia o salvamento da excursão falhar e a mídia não persistir.
+  const midia: MidiaExcursao = {
     url: resposta.secure_url as string,
     tipo: resposta.resource_type === "video" ? "video" : tipo,
     nome: arquivo.name || resposta.original_filename || "Mídia da excursão",
     publicId: resposta.public_id ?? "",
-    largura: resposta.width,
-    altura: resposta.height,
-    duracao: resposta.duration,
-    bytes: resposta.bytes ?? arquivo.size,
   };
+
+  if (typeof resposta.width === "number") {
+    midia.largura = resposta.width;
+  }
+  if (typeof resposta.height === "number") {
+    midia.altura = resposta.height;
+  }
+  if (typeof resposta.duration === "number") {
+    midia.duracao = resposta.duration;
+  }
+  midia.bytes =
+    typeof resposta.bytes === "number" ? resposta.bytes : arquivo.size;
+
+  return midia;
+}
+
+/**
+ * Devolve uma cópia da mídia sem nenhuma chave `undefined`, garantindo que o
+ * array `midias` possa ser gravado no Firestore sem erro.
+ */
+export function limparMidiaExcursao(midia: MidiaExcursao): MidiaExcursao {
+  const limpa: Record<string, unknown> = {};
+
+  for (const [chave, valor] of Object.entries(midia)) {
+    if (valor !== undefined) {
+      limpa[chave] = valor;
+    }
+  }
+
+  return limpa as unknown as MidiaExcursao;
 }

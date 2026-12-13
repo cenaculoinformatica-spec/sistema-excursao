@@ -66,6 +66,9 @@ function createFirebaseInstances(): FirebaseInstances | null {
       // o app continue funcionando em conexões instáveis durante a viagem.
       db = initializeFirestore(app, {
         ...transportSettings,
+        // Evita "Unsupported field value: undefined" ao salvar documentos
+        // com campos opcionais ausentes (ex.: metadados de mídia).
+        ignoreUndefinedProperties: true,
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
@@ -77,6 +80,7 @@ function createFirebaseInstances(): FirebaseInstances | null {
         // a página presa sem instância do Firestore.
         db = initializeFirestore(app, {
           ...transportSettings,
+          ignoreUndefinedProperties: true,
           localCache: memoryLocalCache(),
         });
       } catch {
