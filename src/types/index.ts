@@ -74,6 +74,32 @@ export interface Quarto {
   capacidade: number;
 }
 
+export const TIPOS_MIDIA = ["imagem", "video"] as const;
+export type TipoMidia = (typeof TIPOS_MIDIA)[number];
+
+/**
+ * Foto/vídeo vinculado à excursão. Mídias novas vêm do Cloudinary; links
+ * externos também são aceitos. Documentos antigos gravados como `foto` são
+ * normalizados para `imagem` na leitura do Firestore.
+ */
+export interface MidiaExcursao {
+  /** URL pública (Cloudinary `secure_url` ou link externo). */
+  url: string;
+  tipo: TipoMidia;
+  /** Nome original do arquivo, exibido na pré-visualização. */
+  nome: string;
+  /** Identificador no Cloudinary (`public_id`); vazio para links externos. */
+  publicId?: string;
+  /** Largura em pixels, quando informada pelo provedor. */
+  largura?: number;
+  /** Altura em pixels, quando informada pelo provedor. */
+  altura?: number;
+  /** Duração em segundos, para vídeos. */
+  duracao?: number;
+  /** Tamanho do arquivo em bytes. */
+  bytes?: number;
+}
+
 export interface CustosExcursao {
   frete: number;
   guia: number;
@@ -119,6 +145,8 @@ export interface Excursao {
   pontosEmbarque: PontoEmbarque[];
   /** Vazio em excursões de bate e volta. */
   quartos: Quarto[];
+  /** Fotos e vídeos da galeria pública (Cloudinary ou links externos). */
+  midias: MidiaExcursao[];
   observacoes: string;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;

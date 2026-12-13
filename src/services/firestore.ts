@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   onSnapshot,
@@ -24,6 +25,7 @@ import {
   type Excursao,
   type ExcursaoCompleta,
   type ExcursaoInput,
+  type MidiaExcursao,
   type Passageiro,
   type PassageiroInput,
   type PontoEmbarque,
@@ -182,6 +184,50 @@ function normalizeQuartos(value: unknown): Quarto[] {
   });
 }
 
+function normalizeMidias(value: unknown): MidiaExcursao[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const midias: MidiaExcursao[] = [];
+
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+
+    const raw = item as Record<string, unknown>;
+    const url = str(raw.url).trim();
+    // `foto` é o valor gravado por versões antigas (Firebase Storage).
+    const tipo =
+      raw.tipo === "video"
+        ? "video"
+        : raw.tipo === "foto" || raw.tipo === "imagem"
+          ? "imagem"
+          : null;
+
+    // Documentos antigos podem ter entradas incompletas; ignoramos em vez de
+    // renderizar mídia quebrada na galeria pública.
+    if (!url || !tipo) {
+      continue;
+    }
+
+    midias.push({
+      url,
+      tipo,
+      nome: str(raw.nome) || (tipo === "video" ? "Vídeo" : "Imagem"),
+      // Mídias do Storage antigo guardavam o caminho em `path`.
+      publicId: str(raw.publicId) || str(raw.path) || "",
+      largura: num(raw.largura, 0) || undefined,
+      altura: num(raw.altura, 0) || undefined,
+      duracao: num(raw.duracao, 0) || undefined,
+      bytes: num(raw.bytes, 0) || undefined,
+    });
+  }
+
+  return midias;
+}
+
 function toExcursao(snapshot: {
   id: string;
   data: () => DocumentData;
@@ -227,6 +273,7 @@ function toExcursao(snapshot: {
     minimoPacotes,
     pontosEmbarque: normalizePontos(raw.pontosEmbarque),
     quartos: normalizeQuartos(raw.quartos),
+    midias: normalizeMidias(raw.midias),
     observacoes: str(raw.observacoes),
     createdAt: (raw.createdAt as Timestamp | null | undefined) ?? null,
     updatedAt: (raw.updatedAt as Timestamp | null | undefined) ?? null,
@@ -549,6 +596,48 @@ export async function listPassageiros(
   return snapshot.docs
     .map(toPassageiro)
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+/**
+ * Conta passageiros pagantes por excursão usando agregação no servidor.
+ * Diferente de `listPassageiros`, não baixa nomes, CPF ou contatos — ideal
+ * para o catálogo público, que só precisa das vagas restantes.
+ */
+export async function contarPagantesPorExcursao(
+  excursaoIds: string[],
+): Promise<Map<string, number>> {
+  const ids = Array.from(new Set(excursaoIds.filter(Boolean)));
+  const contagens = new Map<string, number>();
+
+  if (ids.length === 0) {
+    return contagens;
+  }
+
+  const db = getDb();
+
+  await Promise.all(
+    ids.map(async (excursaoId) => {
+      try {
+        const snapshot = await getCountFromServer(
+          query(
+            collection(db, COLLECTIONS.passageiros),
+            where("excursaoId", "==", excursaoId),
+            where("tipoPassageiro", "==", "pagante"),
+          ),
+        );
+        contagens.set(excursaoId, snapshot.data().count);
+      } catch (error) {
+        // Uma falha pontual não deve derrubar o catálogo inteiro; a excursão
+        // aparece com as vagas cheias até a próxima atualização.
+        console.warn(
+          `Falha ao contar pagantes da excursão ${excursaoId}:`,
+          error,
+        );
+      }
+    }),
+  );
+
+  return contagens;
 }
 
 export async function updatePassageiro(
@@ -1460,6 +1549,7 @@ export async function seedExcursaoTeste(
     }).minimoPacotes,
     pontosEmbarque: PONTOS_EMBARQUE,
     quartos: pernoite ? QUARTOS : [],
+    midias: [],
     observacoes: pernoite
       ? "Excursão de teste com 3 diárias, quartos compartilhados, pontos de embarque e pagamentos variados."
       : "Excursão de teste de bate e volta, com pontos de embarque e pagamentos variados.",

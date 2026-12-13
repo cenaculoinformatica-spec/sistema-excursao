@@ -1,25 +1,43 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
   BedDouble,
+  Check,
   CircleX,
+  Copy,
+  ImagePlus,
+  Link2,
   LoaderCircle,
   MapPin,
   Plus,
   Save,
+  Share2,
   Trash,
+  Upload,
   Users,
+  Video,
   Wallet,
   WandSparkles,
 } from "lucide-react";
 
 import { novoId, slugify } from "@/lib/admin";
 import { calcularProjecaoPacotes } from "@/lib/financeiro";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDateRange } from "@/lib/format";
+import { compartilharLink, copiarTexto, linkReserva } from "@/lib/share";
 import { createExcursao, updateExcursao } from "@/services/firestore";
+import {
+  ACCEPT_MIDIA,
+  classificarLinkExterno,
+  formatarBytes,
+  LIMITE_FOTO_BYTES,
+  LIMITE_VIDEO_BYTES,
+  mensagemErroUpload,
+  uploadMidiaExcursao,
+  validarArquivoMidia,
+} from "@/services/storage";
 import {
   STATUS_EXCURSAO,
   STATUS_EXCURSAO_LABEL,
@@ -28,6 +46,7 @@ import {
   type CustosExcursao,
   type Excursao,
   type ExcursaoInput,
+  type MidiaExcursao,
   type StatusExcursao,
   type TipoViagem,
 } from "@/types";
@@ -51,6 +70,22 @@ interface QuartoForm {
   id: string;
   nome: string;
   capacidade: number;
+}
+
+interface UploadEmAndamento {
+  id: string;
+  nome: string;
+  progresso: number;
+}
+
+interface ExcursaoCriada {
+  slug: string;
+  titulo: string;
+  dataSaida: string;
+  dataRetorno: string | null;
+  horarioSaida?: string;
+  horarioRetorno?: string;
+  valorPassagem: number;
 }
 
 interface ExcursaoFormState {
@@ -147,8 +182,29 @@ export function ExcursaoFormModal({
   );
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [midias, setMidias] = useState<MidiaExcursao[]>(
+    () => excursao?.midias ?? [],
+  );
+  const [uploads, setUploads] = useState<UploadEmAndamento[]>([]);
+  const [erroMidia, setErroMidia] = useState<string | null>(null);
+  const [linkExterno, setLinkExterno] = useState("");
+  const [criada, setCriada] = useState<ExcursaoCriada | null>(null);
+  const [linkCopiado, setLinkCopiado] = useState(false);
+  const inputMidiaRef = useRef<HTMLInputElement>(null);
 
   const editando = Boolean(excursao);
+  const enviandoMidias = uploads.length > 0;
+  const urlPublica =
+    criada && typeof window !== "undefined" ? linkReserva(criada.slug) : "";
+
+  useEffect(() => {
+    if (!linkCopiado) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => setLinkCopiado(false), 3500);
+    return () => window.clearTimeout(timeoutId);
+  }, [linkCopiado]);
 
   // Recalcula a cada digitação: valor do pacote, vagas e custos.
   const projecaoPacotes = calcularProjecaoPacotes({
@@ -294,10 +350,150 @@ export function ExcursaoFormModal({
     }));
   }
 
+  async function selecionarMidias(event: ChangeEvent<HTMLInputElement>) {
+    const arquivos = Array.from(event.target.files ?? []);
+    // Permite selecionar o mesmo arquivo novamente após removê-lo.
+    event.target.value = "";
+
+    if (arquivos.length === 0) {
+      return;
+    }
+
+    setErroMidia(null);
+    const erros: string[] = [];
+
+    for (const arquivo of arquivos) {
+      const validacao = validarArquivoMidia(arquivo);
+      if (validacao) {
+        erros.push(validacao);
+        continue;
+      }
+
+      const id = novoId("upload");
+      setUploads((atual) => [
+        ...atual,
+        { id, nome: arquivo.name, progresso: 0 },
+      ]);
+
+      try {
+        const midia = await uploadMidiaExcursao({
+          arquivo,
+          onProgress: (progresso) =>
+            setUploads((atual) =>
+              atual.map((item) =>
+                item.id === id ? { ...item, progresso } : item,
+              ),
+            ),
+        });
+        setMidias((atual) => [...atual, midia]);
+      } catch (error) {
+        erros.push(`${arquivo.name}: ${mensagemErroUpload(error)}`);
+      } finally {
+        setUploads((atual) => atual.filter((item) => item.id !== id));
+      }
+    }
+
+    if (erros.length > 0) {
+      setErroMidia(erros.join(" "));
+    }
+  }
+
+  function adicionarLinkExterno() {
+    const valor = linkExterno.trim();
+
+    if (!valor) {
+      return;
+    }
+
+    let url: URL;
+    try {
+      url = new URL(valor);
+    } catch {
+      setErroMidia(
+        "Informe um link válido começando com http:// ou https://.",
+      );
+      return;
+    }
+
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      setErroMidia("O link precisa usar http:// ou https://.");
+      return;
+    }
+
+    const endereco = url.toString();
+
+    if (midias.some((midia) => midia.url === endereco)) {
+      setErroMidia("Este link já foi adicionado à galeria.");
+      return;
+    }
+
+    const tipo = classificarLinkExterno(endereco);
+    const nomeArquivo = decodeURIComponent(
+      url.pathname.split("/").filter(Boolean).pop() || "",
+    );
+
+    setMidias((atual) => [
+      ...atual,
+      {
+        url: endereco,
+        tipo,
+        nome: nomeArquivo || (tipo === "video" ? "Vídeo externo" : "Imagem externa"),
+        publicId: "",
+      },
+    ]);
+    setLinkExterno("");
+    setErroMidia(null);
+  }
+
+  function removerMidia(midia: MidiaExcursao) {
+    // Uploads unsigned do Cloudinary não podem ser excluídos pelo navegador.
+    // Removemos o item da excursão; o arquivo pode ser limpo no painel do
+    // Cloudinary quando necessário.
+    setMidias((atual) => atual.filter((item) => item !== midia));
+  }
+
+  async function copiarLinkCriada() {
+    if (!criada || !urlPublica) {
+      return;
+    }
+
+    try {
+      await copiarTexto(urlPublica);
+      setLinkCopiado(true);
+      setErro(null);
+    } catch {
+      setErro(
+        "Não foi possível copiar o link. Selecione o endereço acima e copie manualmente.",
+      );
+    }
+  }
+
+  async function compartilharCriada() {
+    if (!criada || !urlPublica) {
+      return;
+    }
+
+    const data = formatDateRange(
+      criada.dataSaida,
+      criada.dataRetorno,
+      criada.horarioSaida,
+      criada.horarioRetorno,
+    );
+
+    await compartilharLink({
+      titulo: `${criada.titulo} — Rota Certa`,
+      texto: `${data} · ${formatCurrency(criada.valorPassagem)} por pessoa`,
+      url: urlPublica,
+    });
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (salvando) {
+    if (salvando || enviandoMidias) {
+      if (enviandoMidias) {
+        setErro("Aguarde o upload das fotos e vídeos terminar.");
+      }
       return;
     }
 
@@ -388,15 +584,27 @@ export function ExcursaoFormModal({
                 capacidade: Math.max(1, quarto.capacidade),
               }))
             : [],
+        midias,
         observacoes: form.observacoes,
       };
 
       if (excursao) {
         await updateExcursao(excursao.id, input);
+        onClose();
       } else {
         await createExcursao(input);
+        // Mantém o modal aberto para divulgar o link público da nova excursão.
+        setCriada({
+          slug: input.slug,
+          titulo: input.titulo,
+          dataSaida: input.dataSaida,
+          dataRetorno: input.dataRetorno,
+          horarioSaida: input.horarioSaida,
+          horarioRetorno: input.horarioRetorno,
+          valorPassagem: input.valorPassagem,
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
       }
-      onClose();
     } catch (error) {
       setErro(
         error instanceof Error
@@ -413,10 +621,90 @@ export function ExcursaoFormModal({
       open
       onClose={onClose}
       size="xl"
-      title={editando ? "Editar excursão" : "Nova excursão"}
-      description="Defina os dados comerciais, custos, pontos de embarque e quartos."
+      title={
+        criada ? "Excursão criada!" : editando ? "Editar excursão" : "Nova excursão"
+      }
+      description={
+        criada
+          ? "Divulgue o link público para os passageiros fazerem o pré-cadastro."
+          : "Defina os dados comerciais, custos, fotos, vídeos, pontos de embarque e quartos."
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-7" noValidate>
+      {criada ? (
+        <div className="space-y-5">
+          <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 dark:border-emerald-400/25 dark:bg-emerald-400/10">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
+              <Check className="size-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+                {criada.titulo} já está publicada
+              </p>
+              <p className="mt-0.5 text-xs leading-5 text-emerald-700/80 dark:text-emerald-300/80">
+                {formatDateRange(
+                  criada.dataSaida,
+                  criada.dataRetorno,
+                  criada.horarioSaida,
+                  criada.horarioRetorno,
+                )}{" "}
+                · {formatCurrency(criada.valorPassagem)} por pessoa
+              </p>
+            </div>
+          </div>
+
+          {erro ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300"
+            >
+              {erro}
+            </p>
+          ) : null}
+
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Link público da reserva
+            </p>
+            <p className="mt-1.5 break-all rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+              {urlPublica}
+            </p>
+            <p className="mt-1.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              Envie para os passageiros ou cole nos grupos. O cliente confere a
+              galeria, as vagas e faz o pré-cadastro pelo próprio celular.
+            </p>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={copiarLinkCriada}
+              className={btnPrimary}
+            >
+              {linkCopiado ? (
+                <Check className="size-4" />
+              ) : (
+                <Copy className="size-4" />
+              )}
+              {linkCopiado ? "Link copiado!" : "Copiar link"}
+            </button>
+            <button
+              type="button"
+              onClick={compartilharCriada}
+              className={btnSecondary}
+            >
+              <Share2 className="size-4" />
+              Compartilhar
+            </button>
+          </div>
+
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">
+            <button type="button" onClick={onClose} className={btnSecondary}>
+              Concluir
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-7" noValidate>
         {erro ? (
           <div
             role="alert"
@@ -965,6 +1253,169 @@ export function ExcursaoFormModal({
           </section>
         ) : null}
 
+        <section>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <ImagePlus className="size-4 text-orange-600" />
+                Fotos e vídeos
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                Aparecem na galeria da página pública da excursão.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => inputMidiaRef.current?.click()}
+              disabled={enviandoMidias}
+              className={btnSecondary}
+            >
+              {enviandoMidias ? (
+                <LoaderCircle className="size-4 animate-spin" />
+              ) : (
+                <Upload className="size-4" />
+              )}
+              {enviandoMidias ? "Enviando…" : "Selecionar mídia"}
+            </button>
+            <input
+              ref={inputMidiaRef}
+              type="file"
+              accept={ACCEPT_MIDIA}
+              multiple
+              className="sr-only"
+              onChange={selecionarMidias}
+            />
+          </div>
+
+          <p className="mt-2 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+            JPG, PNG ou WEBP até {formatarBytes(LIMITE_FOTO_BYTES)} · MP4 ou
+            WEBM até {formatarBytes(LIMITE_VIDEO_BYTES)}. Os arquivos são
+            enviados direto ao Cloudinary; você pode selecionar vários de uma
+            vez.
+          </p>
+
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Link2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="url"
+                value={linkExterno}
+                onChange={(event) => setLinkExterno(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    adicionarLinkExterno();
+                  }
+                }}
+                className={`${inputClass} pl-9`}
+                placeholder="https://... link direto de imagem ou vídeo"
+                aria-label="Link externo de imagem ou vídeo"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={adicionarLinkExterno}
+              disabled={!linkExterno.trim()}
+              className={btnSecondary}
+            >
+              <Plus className="size-4" />
+              Adicionar link
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+            Opcional: use um link direto de imagem (.jpg, .png, .webp) ou vídeo
+            (.mp4, .webm) já hospedado em outro serviço.
+          </p>
+
+          {erroMidia ? (
+            <p
+              role="alert"
+              className="mt-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300"
+            >
+              {erroMidia}
+            </p>
+          ) : null}
+
+          {midias.length === 0 && uploads.length === 0 ? (
+            <p className="mt-3 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-white/15 dark:text-slate-400">
+              Nenhuma mídia enviada. Adicione fotos do destino, do ônibus ou
+              vídeos para divulgar a excursão.
+            </p>
+          ) : (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {midias.map((midia, index) => (
+                <figure
+                  key={`${midia.publicId || midia.url}-${index}`}
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
+                >
+                  <div className="aspect-video bg-slate-950">
+                    {midia.tipo === "imagem" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={midia.url}
+                        alt={midia.nome}
+                        loading="lazy"
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <video
+                        src={midia.url}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="size-full object-cover"
+                      />
+                    )}
+                  </div>
+                  <figcaption className="flex items-center justify-between gap-2 px-2.5 py-2">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                      {midia.tipo === "imagem" ? (
+                        <ImagePlus className="size-3.5 shrink-0 text-sky-500" />
+                      ) : (
+                        <Video className="size-3.5 shrink-0 text-violet-500" />
+                      )}
+                      <span className="truncate">{midia.nome}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removerMidia(midia)}
+                      className="rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10"
+                      aria-label={`Excluir ${midia.nome}`}
+                    >
+                      <Trash className="size-3.5" />
+                    </button>
+                  </figcaption>
+                </figure>
+              ))}
+
+              {uploads.map((upload) => (
+                <div
+                  key={upload.id}
+                  className="rounded-xl border border-dashed border-orange-300 bg-orange-50/50 p-3 dark:border-orange-400/30 dark:bg-orange-400/5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                      {upload.nome}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                      {upload.progresso}%
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-orange-100 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-orange-500 transition-[width] duration-300"
+                      style={{ width: `${upload.progresso}%` }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Enviando para o Cloudinary…
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <Field label="Observações">
           <textarea
             className={`${inputClass} min-h-24 resize-y`}
@@ -978,16 +1429,25 @@ export function ExcursaoFormModal({
           <button type="button" onClick={onClose} className={btnSecondary}>
             Cancelar
           </button>
-          <button type="submit" disabled={salvando} className={btnPrimary}>
+          <button
+            type="submit"
+            disabled={salvando || enviandoMidias}
+            className={btnPrimary}
+          >
             {salvando ? (
               <LoaderCircle className="size-4 animate-spin" />
             ) : (
               <Save className="size-4" />
             )}
-            {editando ? "Salvar alterações" : "Criar excursão"}
+            {enviandoMidias
+              ? "Aguardando upload…"
+              : editando
+                ? "Salvar alterações"
+                : "Criar excursão"}
           </button>
         </div>
       </form>
+      )}
     </Modal>
   );
 }

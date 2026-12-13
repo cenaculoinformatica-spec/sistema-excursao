@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -8,12 +8,15 @@ import {
   BedDouble,
   BusFront,
   CalendarDays,
+  Check,
   CircleDollarSign,
+  Copy,
   LoaderCircle,
   MapPin,
   Pencil,
   Plus,
   Search,
+  Share2,
   Target,
   Trash,
   TrendingDown,
@@ -25,11 +28,13 @@ import {
 import { ExcursaoFormModal } from "@/components/admin/excursao-form-modal";
 import {
   btnPrimary,
+  btnSecondary,
   inputClass,
 } from "@/components/admin/ui";
 import { useAdminDashboardData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
+import { compartilharLink, copiarTexto } from "@/lib/share";
 import {
   calcularResumoFinanceiro,
   deleteExcursao,
@@ -65,6 +70,16 @@ export function AdminDashboard() {
   );
   const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
+  const [linkCopiado, setLinkCopiado] = useState(false);
+
+  useEffect(() => {
+    if (!linkCopiado) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => setLinkCopiado(false), 3500);
+    return () => window.clearTimeout(timeoutId);
+  }, [linkCopiado]);
 
   const passageirosPorExcursao = useMemo(() => {
     const mapa = new Map<string, Passageiro[]>();
@@ -130,6 +145,31 @@ export function AdminDashboard() {
     [resumos],
   );
 
+  async function copiarLinkPacotes() {
+    const url = `${window.location.origin}/pacotes`;
+
+    try {
+      await copiarTexto(url);
+      setLinkCopiado(true);
+      setErroAcao(null);
+    } catch {
+      setErroAcao(
+        "Não foi possível copiar o link. Abra /pacotes no navegador e copie o endereço manualmente.",
+      );
+    }
+  }
+
+  async function compartilharPacotes() {
+    const url = `${window.location.origin}/pacotes`;
+
+    await compartilharLink({
+      titulo: "Pacotes de excursão — Rota Certa",
+      texto:
+        "Confira as excursões disponíveis, com datas, valores e vagas atualizadas.",
+      url,
+    });
+  }
+
   async function handleExcluir(excursao: Excursao) {
     const confirmado = window.confirm(
       `Excluir a excursão "${excursao.titulo}"?\n\nTodos os passageiros e reservas vinculados também serão removidos. Esta ação não pode ser desfeita.`,
@@ -168,15 +208,39 @@ export function AdminDashboard() {
             tempo real.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setModal({ excursao: null })}
-          disabled={!isFirebaseConfigured}
-          className={btnPrimary}
-        >
-          <Plus className="size-4" />
-          Nova excursão
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={copiarLinkPacotes}
+            className={btnSecondary}
+            title="Copiar a URL pública /pacotes para divulgar"
+          >
+            {linkCopiado ? (
+              <Check className="size-4 text-emerald-600" />
+            ) : (
+              <Copy className="size-4" />
+            )}
+            {linkCopiado ? "Link copiado!" : "Copiar link dos pacotes"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void compartilharPacotes()}
+            className={btnSecondary}
+            title="Compartilhar o catálogo público /pacotes"
+          >
+            <Share2 className="size-4" />
+            Compartilhar pacotes
+          </button>
+          <button
+            type="button"
+            onClick={() => setModal({ excursao: null })}
+            disabled={!isFirebaseConfigured}
+            className={btnPrimary}
+          >
+            <Plus className="size-4" />
+            Nova excursão
+          </button>
+        </div>
       </div>
 
       {!isFirebaseConfigured ? (
@@ -513,6 +577,26 @@ export function AdminDashboard() {
           excursao={modal.excursao}
           onClose={() => setModal(null)}
         />
+      ) : null}
+
+      {linkCopiado ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-emerald-700 shadow-lg shadow-emerald-900/10 dark:border-emerald-400/30 dark:bg-slate-900 dark:text-emerald-300"
+        >
+          <Check className="size-4" />
+          Link dos pacotes copiado!
+          <Link
+            href="/pacotes"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20"
+          >
+            Abrir
+            <ArrowUpRight className="size-3.5" />
+          </Link>
+        </div>
       ) : null}
     </div>
   );

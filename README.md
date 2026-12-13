@@ -41,6 +41,16 @@ validação do domínio.
   vagas disponíveis. O valor é salvo na excursão e aparece no painel e no
   detalhe com o total de passageiros necessários e quantos ainda faltam.
 - **Mapa de poltronas** e **ocupação dos quartos** com atribuição rápida.
+- **Galeria de fotos e vídeos** por excursão: upload múltiplo e **unsigned**
+  direto para o **Cloudinary**, com pré-visualização, progresso, exclusão,
+  validação de formato/tamanho (fotos JPG/PNG/WEBP até 10 MB; vídeos MP4/WEBM
+  até 100 MB) e opção de adicionar link externo. A galeria aparece na página
+  pública com player `controls playsInline preload="metadata"`.
+- **Catálogo público** em `/pacotes`, listando apenas excursões abertas ou
+  lotadas, com capa, destino, datas, valor, vagas restantes e link para o
+  pré-cadastro. Não expõe custos, observações ou dados internos.
+- Botões **Copiar link** e **Compartilhar** no painel (catálogo) e no cadastro
+  de uma nova excursão (link público da reserva, com WhatsApp como fallback).
 - **Lista oficial** para impressão, ordenada por ponto de embarque (motorista)
   ou alfabeticamente (ANTT/seguro), incluindo passageiros de colo.
 - Links de **WhatsApp** para cobrança de saldo ou confirmação de reserva.
@@ -53,6 +63,8 @@ validação do domínio.
 - Node.js 20+
 - Um projeto no [Firebase Console](https://console.firebase.google.com/) com
   **Cloud Firestore** habilitado.
+- Uma conta no [Cloudinary](https://cloudinary.com/) com um **upload preset
+  unsigned** (o projeto usa `excursoes_preset` por padrão).
 
 ## Como rodar
 
@@ -62,7 +74,9 @@ cp .env.local.example .env.local
 ```
 
 Preencha o `.env.local` com as credenciais do app Web do seu projeto Firebase
-(Console > Configurações do projeto > Seus apps). Opcionalmente, defina
+(Console > Configurações do projeto > Seus apps) e, opcionalmente, com
+`NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` e `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET`
+(defaults: `ljczapc9` e `excursoes_preset`). Defina também
 `NEXT_PUBLIC_WHATSAPP_ORGANIZADOR` com o número do organizador (somente dígitos,
 com DDI e DDD) para os atalhos de WhatsApp. Depois:
 
@@ -87,6 +101,15 @@ diretamente o painel em http://localhost:3000/admin.
 >   }
 > }
 > ```
+>
+> O upload de fotos/vídeos é feito direto do navegador para o **Cloudinary**
+> (upload unsigned). No painel do Cloudinary, crie/ajuste o preset indicado em
+> `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` como **Unsigned** e permita imagens e
+> vídeos. Não é necessário configurar Cloud Storage no Firebase.
+>
+> Como o upload é unsigned, a exclusão do arquivo no Cloudinary não é feita pelo
+> navegador: remover uma mídia apenas a retira da galeria da excursão. Para
+> apagar definitivamente, use o painel do Cloudinary.
 
 ## Painel administrativo
 
@@ -95,6 +118,7 @@ diretamente o painel em http://localhost:3000/admin.
 | `/`                       | Home com lista de excursões, link para o pré-cadastro e acesso ao painel  |
 | `/admin`                  | Dashboard com cards por excursão, busca, filtro e ações de CRUD           |
 | `/admin/excursoes/[id]`   | Passageiros/financeiro, mapa de poltronas/quartos e lista oficial         |
+| `/pacotes`                | Catálogo público de pacotes com capa, datas, valor e vagas                |
 | `/reserva/[slug]`         | Pré-cadastro público da excursão identificada pelo `slug`                 |
 | `/checkin/[id]`           | Check-in mobile de ida/volta, com filtros e confirmação em um toque       |
 
@@ -143,6 +167,7 @@ src/
 │   │   ├── page.tsx                      # dashboard
 │   │   └── excursoes/[id]/page.tsx       # gestão da excursão
 │   ├── checkin/[id]/page.tsx             # check-in mobile de embarque
+│   ├── pacotes/page.tsx                  # catálogo público de pacotes
 │   ├── reserva/[slug]/page.tsx           # pré-cadastro público
 │   ├── layout.tsx
 │   ├── page.tsx                          # home + seed
@@ -162,17 +187,22 @@ src/
 │   ├── seed-panel.tsx                    # botão e feedback do seed
 │   ├── excursoes-lista.tsx               # excursões do Firestore
 │   ├── checkin/checkin-panel.tsx         # lista de embarque e confirmações
+│   ├── pacotes/catalogo-pacotes.tsx      # catálogo público de pacotes
 │   └── reserva/reserva-publica.tsx       # formulário público e confirmação
 ├── hooks/
 │   ├── use-admin-data.ts                 # assinaturas em tempo real
+│   ├── use-catalogo-pacotes.ts           # pacotes públicos + vagas
 │   └── use-reserva-publica.ts            # excursão por slug + vagas ao vivo
 ├── lib/
 │   ├── admin.ts                          # slug, idade, WhatsApp e utilidades
+│   ├── financeiro.ts                     # mínimo de pacotes e projeções
 │   ├── reserva.ts                        # validação e WhatsApp do pré-cadastro
-│   ├── firebase.ts                       # init + persistência offline
-│   └── format.ts                         # moeda e datas pt-BR
+│   ├── firebase.ts                       # init + Firestore (cache offline)
+│   ├── format.ts                         # moeda e datas pt-BR
+│   └── share.ts                          # copiar link e compartilhar (WhatsApp)
 ├── services/
-│   └── firestore.ts                      # CRUD, resumo financeiro e seed
+│   ├── firestore.ts                      # CRUD, resumo financeiro e seed
+│   └── storage.ts                        # upload unsigned no Cloudinary
 └── types/
     └── index.ts                          # tipos e labels do domínio
 ```
@@ -181,9 +211,15 @@ src/
 
 | Coleção       | Conteúdo                                                         |
 | ------------- | ---------------------------------------------------------------- |
-| `excursoes`   | Dados da viagem, custos, pontos de embarque e quartos            |
+| `excursoes`   | Dados da viagem, custos, pontos de embarque, quartos e `midias`  |
 | `passageiros` | Passageiro + vínculo com excursão, ponto de embarque e quarto    |
 | `reservas`    | Passageiro + valores acordados, taxa, valor pago, status e check-in ida/volta |
+
+As fotos e vídeos ficam no **Cloudinary**. Cada item de `midias` guarda `url`
+(`secure_url` ou link externo), `tipo` (`imagem`/`video`), `nome`, `publicId` e,
+quando disponíveis, largura, altura, duração e tamanho. Excursões antigas sem
+`midias` continuam funcionando; entradas gravadas como `foto` são lidas como
+`imagem`.
 
 O `excursaoId` em `passageiros` e `reservas` é a chave de vínculo. A exclusão de
 uma excursão remove em cascata seus passageiros e reservas. Documentos antigos

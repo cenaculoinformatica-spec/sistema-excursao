@@ -1,32 +1,38 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { isFirebaseConfigured } from "@/lib/firebase";
 import {
+  contarPagantesPorExcursao,
   getExcursaoBySlug,
-  listPassageiros,
   mensagemErroConsulta,
   mensagemTimeoutConsulta,
   subscribeExcursoes,
-  subscribePassageiros,
   TIMEOUT_CONSULTA_MS,
 } from "@/services/firestore";
-import type { Excursao, Passageiro } from "@/types";
+import type { Excursao } from "@/types";
+
+/** Intervalo de atualização das vagas enquanto a página fica aberta. */
+const INTERVALO_VAGAS_MS = 20000;
 
 export interface ReservaPublicaData {
   excursao: Excursao | null;
-  passageiros: Passageiro[];
   totalPagantes: number;
   vagasRestantes: number;
   carregando: boolean;
   naoEncontrada: boolean;
   erro: string | null;
+  /** Força a recontagem de vagas (ex.: após concluir o pré-cadastro). */
+  atualizarVagas: () => void;
 }
 
 /**
- * Carrega a excursão pública pelo slug e mantém a ocupação de vagas em tempo
- * real (a página fica aberta enquanto o passageiro preenche o formulário).
+ * Carrega a excursão pública pelo slug e mantém a ocupação de vagas atualizada
+ * (a página fica aberta enquanto o passageiro preenche o formulário).
+ *
+ * As vagas vêm de uma contagem agregada no Firestore, sem baixar dados
+ * pessoais de passageiros para o navegador do visitante.
  *
  * Além do `onSnapshot`, faz uma leitura direta com `getDocs` para não ficar
  * presa esperando o stream em redes móveis/túneis. Um timeout de 6 segundos
@@ -34,7 +40,7 @@ export interface ReservaPublicaData {
  */
 export function useReservaPublica(slug: string): ReservaPublicaData {
   const [excursao, setExcursao] = useState<Excursao | null>(null);
-  const [passageiros, setPassageiros] = useState<Passageiro[]>([]);
+  const [totalPagantes, setTotalPagantes] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [naoEncontrada, setNaoEncontrada] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -53,7 +59,7 @@ export function useReservaPublica(slug: string): ReservaPublicaData {
     setErro(null);
     setNaoEncontrada(false);
     setExcursao(null);
-    setPassageiros([]);
+    setTotalPagantes(0);
 
     const concluir = () => {
       if (!ativo) return;
@@ -116,51 +122,43 @@ export function useReservaPublica(slug: string): ReservaPublicaData {
     };
   }, [slug]);
 
-  useEffect(() => {
-    if (!excursao?.id) {
-      setPassageiros([]);
+  const atualizarVagas = useCallback(() => {
+    if (!isFirebaseConfigured || !excursao?.id) {
       return;
     }
 
-    const excursaoId = excursao.id;
-    let ativo = true;
-
-    const aplicar = (lista: Passageiro[]) => {
-      if (!ativo) return;
-      setPassageiros(lista);
-    };
-
-    let unsubscribe = () => {};
-    try {
-      unsubscribe = subscribePassageiros(excursaoId, aplicar, (error) => {
-        // A excursão já está visível; mantemos a última ocupação conhecida.
-        console.warn("Falha ao acompanhar passageiros em tempo real:", error);
-      });
-    } catch (error) {
-      console.warn("Falha ao assinar passageiros:", error);
-    }
-
-    // Fallback direto para a contagem de vagas não ficar zerada enquanto o
-    // stream tenta conectar em rede móvel.
-    void listPassageiros(excursaoId)
-      .then(aplicar)
+    void contarPagantesPorExcursao([excursao.id])
+      .then((contagens) => {
+        const total = contagens.get(excursao.id);
+        if (typeof total === "number") {
+          setTotalPagantes(total);
+        }
+      })
       .catch((error) => {
-        console.warn("Falha na leitura direta de passageiros:", error);
+        console.warn("Falha ao contar as vagas ocupadas:", error);
       });
-
-    return () => {
-      ativo = false;
-      unsubscribe();
-    };
   }, [excursao?.id]);
 
-  const totalPagantes = useMemo(
-    () =>
-      passageiros.filter(
-        (passageiro) => passageiro.tipoPassageiro === "pagante",
-      ).length,
-    [passageiros],
-  );
+  useEffect(() => {
+    atualizarVagas();
+
+    const intervaloId = window.setInterval(atualizarVagas, INTERVALO_VAGAS_MS);
+    const aoFocar = () => atualizarVagas();
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") {
+        atualizarVagas();
+      }
+    };
+
+    window.addEventListener("focus", aoFocar);
+    document.addEventListener("visibilitychange", aoVoltar);
+
+    return () => {
+      window.clearInterval(intervaloId);
+      window.removeEventListener("focus", aoFocar);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
+  }, [atualizarVagas]);
 
   const vagasRestantes = excursao
     ? Math.max(0, excursao.vagasPagantes - totalPagantes)
@@ -168,11 +166,11 @@ export function useReservaPublica(slug: string): ReservaPublicaData {
 
   return {
     excursao,
-    passageiros,
     totalPagantes,
     vagasRestantes,
     carregando,
     naoEncontrada,
     erro,
+    atualizarVagas,
   };
 }

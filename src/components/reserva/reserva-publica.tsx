@@ -19,6 +19,7 @@ import {
   CircleX,
   Clock,
   IdCard,
+  Images,
   Info,
   LoaderCircle,
   MapPin,
@@ -29,6 +30,7 @@ import {
   Triangle,
   UserRound,
   Users,
+  Video,
   Wallet,
 } from "lucide-react";
 
@@ -57,6 +59,7 @@ import {
   TIPO_PASSAGEIRO_LABEL,
   TIPO_VIAGEM_LABEL,
   type Excursao,
+  type MidiaExcursao,
   type PontoEmbarque,
   type TipoPassageiro,
 } from "@/types";
@@ -129,6 +132,7 @@ export function ReservaPublica({ slug }: { slug: string }) {
     carregando,
     naoEncontrada,
     erro,
+    atualizarVagas,
   } = useReservaPublica(slug);
 
   const [formulario, setFormulario] =
@@ -362,6 +366,8 @@ export function ReservaPublica({ slug }: { slug: string }) {
       });
       setFormulario(formularioInicial());
       window.scrollTo({ top: 0, behavior: "smooth" });
+      // Recontagem agregada para refletir as vagas já ocupadas pelo pré-cadastro.
+      atualizarVagas();
     } catch (error) {
       setErroFormulario(
         error instanceof Error
@@ -398,13 +404,23 @@ export function ReservaPublica({ slug }: { slug: string }) {
           </span>
         </Link>
 
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
-        >
-          <ArrowLeft className="size-3.5" />
-          Voltar ao site
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/pacotes"
+            className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 shadow-sm transition hover:bg-orange-100 dark:border-orange-400/25 dark:bg-orange-400/10 dark:text-orange-300 dark:hover:bg-orange-400/20"
+          >
+            <Images className="size-3.5" />
+            <span className="hidden sm:inline">Outras excursões</span>
+            <span className="sm:hidden">Pacotes</span>
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+          >
+            <ArrowLeft className="size-3.5" />
+            Voltar ao site
+          </Link>
+        </div>
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pb-14 pt-2 sm:px-6">
@@ -451,7 +467,8 @@ export function ReservaPublica({ slug }: { slug: string }) {
             }}
           />
         ) : excursao ? (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          <>
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
             <ResumoExcursao
               excursao={excursao}
               vagasRestantes={vagasRestantes}
@@ -789,7 +806,34 @@ export function ReservaPublica({ slug }: { slug: string }) {
                 </section>
               )}
             </div>
-          </div>
+            </div>
+
+            <GaleriaMidias midias={excursao.midias} />
+
+            <Link
+              href="/pacotes"
+              className="mt-5 flex flex-col gap-3 rounded-3xl border border-orange-200 bg-gradient-to-r from-orange-50 to-white p-5 shadow-sm transition hover:border-orange-300 hover:shadow-md sm:flex-row sm:items-center sm:justify-between dark:border-orange-400/25 dark:from-orange-400/10 dark:to-slate-900"
+            >
+              <span className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100 text-orange-700 dark:bg-orange-400/15 dark:text-orange-300">
+                  <Images className="size-5" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-slate-950 dark:text-white">
+                    Outras excursões disponíveis
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-5 text-slate-600 dark:text-slate-400">
+                    Conheça o catálogo completo de pacotes, com datas, valores
+                    e vagas atualizadas.
+                  </span>
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-orange-600/20">
+                Ver catálogo
+                <ArrowRight className="size-4" />
+              </span>
+            </Link>
+          </>
         ) : null}
       </main>
 
@@ -797,6 +841,65 @@ export function ReservaPublica({ slug }: { slug: string }) {
         <p>Rota Certa · Pré-cadastro de excursões</p>
       </footer>
     </div>
+  );
+}
+
+function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
+  if (midias.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+          <Images className="size-4 text-orange-600" />
+          Fotos e vídeos
+        </h2>
+        <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+          {midias.length} mídia(s)
+        </span>
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {midias.map((midia, index) => (
+          <figure
+            key={`${midia.publicId || midia.url}-${index}`}
+            className={`overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 dark:border-white/10 ${
+              index === 0 ? "sm:col-span-2 lg:col-span-2" : ""
+            }`}
+          >
+            <div className="aspect-video">
+              {midia.tipo === "imagem" ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={midia.url}
+                  alt={midia.nome}
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
+              ) : (
+                <video
+                  src={midia.url}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="size-full object-cover"
+                />
+              )}
+            </div>
+            <figcaption className="flex items-center gap-1.5 bg-white px-3 py-2 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+              {midia.tipo === "imagem" ? (
+                <Images className="size-3.5 shrink-0 text-sky-500" />
+              ) : (
+                <Video className="size-3.5 shrink-0 text-violet-500" />
+              )}
+              <span className="truncate">{midia.nome}</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -969,6 +1072,10 @@ function EsgotadoCard({ excursao }: { excursao: Excursao }) {
         <Link href="/" className={btnSecondary}>
           <ArrowLeft className="size-4" />
           Voltar ao início
+        </Link>
+        <Link href="/pacotes" className={btnSecondary}>
+          <Images className="size-4" />
+          Ver outras excursões
         </Link>
       </div>
     </div>
@@ -1144,6 +1251,10 @@ function ConfirmacaoView({
           <Link href="/" className={btnSecondary}>
             <ArrowLeft className="size-4" />
             Voltar ao início
+          </Link>
+          <Link href="/pacotes" className={btnSecondary}>
+            <Images className="size-4" />
+            Ver outras excursões
           </Link>
         </div>
       </div>

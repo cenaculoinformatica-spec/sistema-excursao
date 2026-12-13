@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Regras de exemplo para validação do sistema sem autenticação.
+// Ajuste antes de produção: restrinja escrita/exclusão ao organizador.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /excursoes/{excursaoId}/midias/{arquivo} {
+      allow read: if true;
+
+      allow write: if request.resource.size <= 100 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/(jpeg|png|webp)')
+          || request.resource.contentType.matches('video/(mp4|webm)')
+        );
+
+      allow delete: if true;
+    }
+  }
+}
