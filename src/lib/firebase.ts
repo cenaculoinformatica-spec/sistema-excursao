@@ -1,0 +1,113 @@
+import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import {
+  getFirestore,
+  initializeFirestore,
+  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+};
+
+/**
+ * A configuração mínima para o Firestore funcionar. As demais variáveis são
+ * opcionais para este projeto (que não usa Auth, Storage nem Messaging).
+ */
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey &&
+    firebaseConfig.projectId &&
+    firebaseConfig.appId,
+);
+
+export class FirebaseNotConfiguredError extends Error {
+  constructor() {
+    super(
+      "Firebase não configurado. Crie um arquivo .env.local com as variáveis " +
+        "NEXT_PUBLIC_FIREBASE_* (veja .env.local.example) e reinicie o servidor.",
+    );
+    this.name = "FirebaseNotConfiguredError";
+  }
+}
+
+interface FirebaseInstances {
+  app: FirebaseApp;
+  db: Firestore;
+}
+
+const globalForFirebase = globalThis as typeof globalThis & {
+  __excursaoFirebase?: FirebaseInstances;
+};
+
+function createFirebaseInstances(): FirebaseInstances | null {
+  if (!isFirebaseConfigured) {
+    return null;
+  }
+
+  const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+  let db: Firestore;
+
+  if (typeof window !== "undefined") {
+    // Em redes móveis (4G/5G) e túneis/proxies o WebChannel às vezes fica
+    // preso esperando um stream que nunca abre. O long polling automático
+    // troca para requisições HTTP caso o transporte em tempo real falhe.
+    const transportSettings = { experimentalAutoDetectLongPolling: true };
+
+    try {
+      // Cache persistente em IndexedDB, compartilhado entre abas via
+      // persistentMultipleTabManager. Essencial para uso offline e para que
+      // o app continue funcionando em conexões instáveis durante a viagem.
+      db = initializeFirestore(app, {
+        ...transportSettings,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      });
+    } catch {
+      try {
+        // Navegadores em modo privado, com IndexedDB bloqueado ou sem cota
+        // podem recusar a persistência. Caímos para memória em vez de deixar
+        // a página presa sem instância do Firestore.
+        db = initializeFirestore(app, {
+          ...transportSettings,
+          localCache: memoryLocalCache(),
+        });
+      } catch {
+        // Em hot reload o Firestore pode já ter sido inicializado. Nesse
+        // caso usamos a instância ativa.
+        db = getFirestore(app);
+      }
+    }
+  } else {
+    // Durante o SSR/prerender não existe IndexedDB; usamos o cache em memória.
+    db = getFirestore(app);
+  }
+
+  return { app, db };
+}
+
+const cached =
+  globalForFirebase.__excursaoFirebase ?? createFirebaseInstances();
+
+if (typeof window !== "undefined" && cached) {
+  globalForFirebase.__excursaoFirebase = cached;
+}
+
+export const app: FirebaseApp | null = cached?.app ?? null;
+export const db: Firestore | null = cached?.db ?? null;
+
+/** Retorna a instância do Firestore ou lança um erro amigável. */
+export function getDb(): Firestore {
+  if (!db) {
+    throw new FirebaseNotConfiguredError();
+  }
+  return db;
+}

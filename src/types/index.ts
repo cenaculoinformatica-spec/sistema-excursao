@@ -1,0 +1,232 @@
+import type { Timestamp } from "firebase/firestore";
+
+/* -------------------------------------------------------------------------- */
+/*                                  Enums                                     */
+/* -------------------------------------------------------------------------- */
+
+export const TIPOS_VIAGEM = ["bate_volta", "pernoite"] as const;
+export type TipoViagem = (typeof TIPOS_VIAGEM)[number];
+
+export const TIPOS_PASSAGEIRO = ["pagante", "colo"] as const;
+export type TipoPassageiro = (typeof TIPOS_PASSAGEIRO)[number];
+
+export const PERIODOS_CHECKIN = ["ida", "volta"] as const;
+export type PeriodoCheckin = (typeof PERIODOS_CHECKIN)[number];
+
+export const FORMAS_PAGAMENTO = ["pix", "dinheiro", "cartao"] as const;
+export type FormaPagamento = (typeof FORMAS_PAGAMENTO)[number];
+
+export const STATUS_EXCURSAO = ["aberta", "lotada", "concluida"] as const;
+export type StatusExcursao = (typeof STATUS_EXCURSAO)[number];
+
+export const STATUS_PAGAMENTO = [
+  "pendente",
+  "sinal_pago",
+  "quitado",
+] as const;
+export type StatusPagamento = (typeof STATUS_PAGAMENTO)[number];
+
+export const TIPO_VIAGEM_LABEL: Record<TipoViagem, string> = {
+  bate_volta: "Bate e volta",
+  pernoite: "Pernoite",
+};
+
+export const TIPO_PASSAGEIRO_LABEL: Record<TipoPassageiro, string> = {
+  pagante: "Pagante",
+  colo: "Colo",
+};
+
+export const FORMA_PAGAMENTO_LABEL: Record<FormaPagamento, string> = {
+  pix: "Pix",
+  dinheiro: "Dinheiro",
+  cartao: "Cartão",
+};
+
+export const STATUS_EXCURSAO_LABEL: Record<StatusExcursao, string> = {
+  aberta: "Aberta",
+  lotada: "Lotada",
+  concluida: "Concluída",
+};
+
+export const STATUS_PAGAMENTO_LABEL: Record<StatusPagamento, string> = {
+  pendente: "Pendente",
+  sinal_pago: "Sinal pago",
+  quitado: "Quitado",
+};
+
+/* -------------------------------------------------------------------------- */
+/*                                Estruturas                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Ponto de embarque configurado dentro de uma excursão. */
+export interface PontoEmbarque {
+  id: string;
+  nome: string;
+  /** Horário no formato HH:mm. */
+  horario: string;
+  ordem: number;
+}
+
+/** Quarto disponível em uma excursão de pernoite. */
+export interface Quarto {
+  id: string;
+  nome: string;
+  capacidade: number;
+}
+
+export interface CustosExcursao {
+  frete: number;
+  guia: number;
+  hospedagem: number;
+  taxasVariaveisPorPassageiro: number;
+  extras: number;
+}
+
+export interface Excursao {
+  id: string;
+  titulo: string;
+  destino: string;
+  slug: string;
+  tipoViagem: TipoViagem;
+  /** Data no formato YYYY-MM-DD. */
+  dataSaida: string;
+  /**
+   * Data no formato YYYY-MM-DD. Pode ser nula em documentos antigos; no
+   * cadastro de bate e volta, assume a mesma data de saída.
+   */
+  dataRetorno: string | null;
+  /** Horário de saída no formato HH:mm. Opcional para dados antigos. */
+  horarioSaida?: string;
+  /** Horário de retorno no formato HH:mm. Opcional para dados antigos. */
+  horarioRetorno?: string;
+  vagasPagantes: number;
+  valorPassagem: number;
+  /** Idade máxima para ser considerado passageiro de colo. */
+  idadeLimiteColo: number;
+  status: StatusExcursao;
+  custos: CustosExcursao;
+  pontosEmbarque: PontoEmbarque[];
+  /** Vazio em excursões de bate e volta. */
+  quartos: Quarto[];
+  observacoes: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+export interface Passageiro {
+  id: string;
+  excursaoId: string;
+  nome: string;
+  cpf: string;
+  rg: string;
+  /** Data no formato YYYY-MM-DD. */
+  dataNascimento: string | null;
+  telefone: string;
+  contatoEmergencia: string;
+  tipoPassageiro: TipoPassageiro;
+  pontoEmbarqueId: string | null;
+  quartoId: string | null;
+  /** Número da poltrona. Nulo para passageiros de colo. */
+  poltrona: number | null;
+  observacoes: string;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+/**
+ * Cópia dos dados do passageiro/excursão no momento da reserva. Mantém o
+ * painel e o check-in funcionando mesmo se o cadastro original for alterado.
+ */
+export interface ReservaSnapshot {
+  passageiroNome: string;
+  passageiroCpf: string;
+  passageiroRg: string;
+  passageiroDataNascimento: string | null;
+  passageiroTelefone: string;
+  passageiroContatoEmergencia: string;
+  tipoPassageiro: TipoPassageiro;
+  pontoEmbarqueId: string | null;
+  pontoEmbarqueNome: string;
+  pontoEmbarqueHorario: string;
+  excursaoId: string;
+  excursaoTitulo: string;
+  excursaoSlug: string;
+  dataSaida: string;
+  dataRetorno: string | null;
+}
+
+export interface Reserva {
+  id: string;
+  excursaoId: string;
+  passageiroId: string;
+  statusPagamento: StatusPagamento;
+  valorBrutoAcordado: number;
+  /** Taxa da operadora de cartão, descontada da receita líquida. */
+  taxaCartao: number;
+  valorPago: number;
+  formaPagamento: FormaPagamento;
+  parcelas: number;
+  observacoes: string;
+  /** Embarque confirmado na ida. */
+  checkinIda: boolean;
+  /** Embarque confirmado na volta. */
+  checkinVolta: boolean;
+  /** Opcional para manter compatibilidade com reservas antigas. */
+  snapshot?: ReservaSnapshot | null;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              Inputs de escrita                             */
+/* -------------------------------------------------------------------------- */
+
+export type ExcursaoInput = Omit<Excursao, "id" | "createdAt" | "updatedAt">;
+export type PassageiroInput = Omit<
+  Passageiro,
+  "id" | "createdAt" | "updatedAt"
+>;
+export type ReservaInput = Omit<Reserva, "id" | "createdAt" | "updatedAt">;
+
+/* -------------------------------------------------------------------------- */
+/*                                 Agregados                                  */
+/* -------------------------------------------------------------------------- */
+
+export interface ResumoFinanceiro {
+  totalPassageiros: number;
+  totalPagantes: number;
+  totalColo: number;
+  /** Apenas pagantes ocupam vaga. */
+  vagasOcupadas: number;
+  vagasPagantes: number;
+  vagasRestantes: number;
+  valorBrutoAcordado: number;
+  totalTaxasCartao: number;
+  valorPago: number;
+  /** valorPago - totalTaxasCartao. */
+  receitaLiquida: number;
+  /** valorBrutoAcordado - valorPago. */
+  saldoDevedor: number;
+  custosFixos: number;
+  custosVariaveisTotais: number;
+  /** Passageiros pagantes necessários para cobrir os custos fixos. */
+  pontoEquilibrio: number | null;
+  /** Receita projetada - taxas - custos fixos - custos variáveis. */
+  lucroLiquidoProjetado: number;
+}
+
+export interface ExcursaoCompleta {
+  excursao: Excursao;
+  passageiros: Passageiro[];
+  reservas: Reserva[];
+  resumo: ResumoFinanceiro;
+}
+
+export interface ResultadoSeed {
+  excursaoId: string;
+  titulo: string;
+  tipoViagem: TipoViagem;
+  passageiros: number;
+  reservas: number;
+  resumo: ResumoFinanceiro;
+}

@@ -1,0 +1,1533 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+  type DocumentReference,
+  type Firestore,
+  type Timestamp,
+  type Unsubscribe,
+} from "firebase/firestore";
+
+import { getDb } from "@/lib/firebase";
+import {
+  type CustosExcursao,
+  type Excursao,
+  type ExcursaoCompleta,
+  type ExcursaoInput,
+  type Passageiro,
+  type PassageiroInput,
+  type PontoEmbarque,
+  type Quarto,
+  type Reserva,
+  type ReservaInput,
+  type ReservaSnapshot,
+  type ResultadoSeed,
+  type ResumoFinanceiro,
+  type StatusExcursao,
+  type StatusPagamento,
+  type PeriodoCheckin,
+  type TipoPassageiro,
+  type TipoViagem,
+} from "@/types";
+
+export const COLLECTIONS = {
+  excursoes: "excursoes",
+  passageiros: "passageiros",
+  reservas: "reservas",
+} as const;
+
+/* -------------------------------------------------------------------------- */
+/*                      Resiliência de rede (mobile/túnel)                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Tempo máximo que as telas esperam pela primeira resposta do Firestore.
+ * Em 4G, túneis externos e proxies o stream do Firestore pode demorar ou
+ * ficar preso; depois disso a interface precisa sair do "carregando".
+ */
+export const TIMEOUT_CONSULTA_MS = 6000;
+
+/** Extrai a mensagem real de erro, com um fallback legível. */
+export function mensagemErroConsulta(error: unknown): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return error.message;
+  }
+
+  if (typeof error === "string" && error.trim().length > 0) {
+    return error;
+  }
+
+  return "Não foi possível consultar o Firestore. Verifique sua conexão e tente novamente.";
+}
+
+/** Mensagem usada quando o Firestore não responde dentro do tempo limite. */
+export function mensagemTimeoutConsulta(): string {
+  return `O banco de dados não respondeu em ${
+    TIMEOUT_CONSULTA_MS / 1000
+  } segundos. Verifique sua conexão móvel e tente novamente.`;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              Normalização                                  */
+/* -------------------------------------------------------------------------- */
+
+function str(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function num(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function nullableStr(value: unknown): string | null {
+  return typeof value === "string" && value.trim().length > 0
+    ? value
+    : null;
+}
+
+function nullableNum(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const parsed = num(value, Number.NaN);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function slugify(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function normalizeStatus(value: string): StatusExcursao {
+  if (value === "lotada" || value === "concluida") {
+    return value;
+  }
+  if (value === "realizada" || value === "cancelada") {
+    return "concluida";
+  }
+  return "aberta";
+}
+
+function normalizeCustos(value: unknown): CustosExcursao {
+  const raw =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+
+  return {
+    frete: num(raw.frete),
+    guia: num(raw.guia),
+    hospedagem: num(raw.hospedagem),
+    taxasVariaveisPorPassageiro: num(raw.taxasVariaveisPorPassageiro),
+    extras: num(raw.extras),
+  };
+}
+
+function normalizePontos(value: unknown): PontoEmbarque[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item, index): PontoEmbarque => {
+      const raw =
+        item && typeof item === "object"
+          ? (item as Record<string, unknown>)
+          : {};
+
+      return {
+        id: str(raw.id) || `ponto-${index + 1}`,
+        nome: str(raw.nome),
+        horario: str(raw.horario),
+        ordem: num(raw.ordem, index + 1),
+      };
+    })
+    .sort((a, b) => a.ordem - b.ordem);
+}
+
+function normalizeQuartos(value: unknown): Quarto[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.map((item, index): Quarto => {
+    const raw =
+      item && typeof item === "object"
+        ? (item as Record<string, unknown>)
+        : {};
+
+    return {
+      id: str(raw.id) || `quarto-${index + 1}`,
+      nome: str(raw.nome) || `Quarto ${index + 1}`,
+      capacidade: Math.max(1, num(raw.capacidade, 1)),
+    };
+  });
+}
+
+function toExcursao(snapshot: {
+  id: string;
+  data: () => DocumentData;
+}): Excursao {
+  const raw = snapshot.data();
+
+  const titulo = str(raw.titulo) || str(raw.nome) || "Excursão sem título";
+  const dataRetornoRaw = raw.dataRetorno ?? raw.dataVolta;
+  const statusRaw = str(raw.status);
+
+  return {
+    id: snapshot.id,
+    titulo,
+    destino: str(raw.destino),
+    slug: str(raw.slug) || slugify(titulo) || snapshot.id,
+    tipoViagem: raw.tipoViagem === "bate_volta" ? "bate_volta" : "pernoite",
+    dataSaida: str(raw.dataSaida) || str(raw.dataIda),
+    dataRetorno:
+      typeof dataRetornoRaw === "string" && dataRetornoRaw.length > 0
+        ? dataRetornoRaw
+        : null,
+    horarioSaida: str(raw.horarioSaida) || undefined,
+    horarioRetorno: str(raw.horarioRetorno) || undefined,
+    vagasPagantes: Math.max(0, num(raw.vagasPagantes, 0)),
+    valorPassagem: num(
+      raw.valorPassagem,
+      num(raw.valorPadraoPagante, 0),
+    ),
+    idadeLimiteColo: Math.max(0, num(raw.idadeLimiteColo, 5)),
+    status: normalizeStatus(statusRaw),
+    custos: normalizeCustos(raw.custos),
+    pontosEmbarque: normalizePontos(raw.pontosEmbarque),
+    quartos: normalizeQuartos(raw.quartos),
+    observacoes: str(raw.observacoes),
+    createdAt: (raw.createdAt as Timestamp | null | undefined) ?? null,
+    updatedAt: (raw.updatedAt as Timestamp | null | undefined) ?? null,
+  };
+}
+
+function toPassageiro(snapshot: {
+  id: string;
+  data: () => DocumentData;
+}): Passageiro {
+  const raw = snapshot.data();
+
+  return {
+    id: snapshot.id,
+    excursaoId: str(raw.excursaoId),
+    nome: str(raw.nome),
+    cpf: str(raw.cpf) || str(raw.documento),
+    rg: str(raw.rg),
+    dataNascimento: nullableStr(raw.dataNascimento),
+    telefone: str(raw.telefone),
+    contatoEmergencia: str(raw.contatoEmergencia),
+    tipoPassageiro: raw.tipoPassageiro === "colo" ? "colo" : "pagante",
+    pontoEmbarqueId: nullableStr(raw.pontoEmbarqueId),
+    quartoId: nullableStr(raw.quartoId),
+    poltrona: nullableNum(raw.poltrona),
+    observacoes: str(raw.observacoes),
+    createdAt: (raw.createdAt as Timestamp | null | undefined) ?? null,
+    updatedAt: (raw.updatedAt as Timestamp | null | undefined) ?? null,
+  };
+}
+
+function normalizeSnapshot(value: unknown): ReservaSnapshot | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const raw = value as Record<string, unknown>;
+
+  return {
+    passageiroNome: str(raw.passageiroNome),
+    passageiroCpf: str(raw.passageiroCpf),
+    passageiroRg: str(raw.passageiroRg),
+    passageiroDataNascimento: nullableStr(raw.passageiroDataNascimento),
+    passageiroTelefone: str(raw.passageiroTelefone),
+    passageiroContatoEmergencia: str(raw.passageiroContatoEmergencia),
+    tipoPassageiro: raw.tipoPassageiro === "colo" ? "colo" : "pagante",
+    pontoEmbarqueId: nullableStr(raw.pontoEmbarqueId),
+    pontoEmbarqueNome: str(raw.pontoEmbarqueNome),
+    pontoEmbarqueHorario: str(raw.pontoEmbarqueHorario),
+    excursaoId: str(raw.excursaoId),
+    excursaoTitulo: str(raw.excursaoTitulo),
+    excursaoSlug: str(raw.excursaoSlug),
+    dataSaida: str(raw.dataSaida),
+    dataRetorno: nullableStr(raw.dataRetorno),
+  };
+}
+
+function toReserva(snapshot: {
+  id: string;
+  data: () => DocumentData;
+}): Reserva {
+  const raw = snapshot.data();
+
+  const bruto = num(raw.valorBrutoAcordado);
+  const pago = num(raw.valorPago);
+  const taxa = num(raw.taxaCartao);
+  const statusRaw = str(raw.statusPagamento);
+
+  const statusPagamento: StatusPagamento =
+    statusRaw === "pendente" ||
+    statusRaw === "sinal_pago" ||
+    statusRaw === "quitado"
+      ? statusRaw
+      : bruto <= 0
+        ? "quitado"
+        : pago >= bruto
+          ? "quitado"
+          : pago > 0
+            ? "sinal_pago"
+            : "pendente";
+
+  const formaPagamento =
+    raw.formaPagamento === "dinheiro" || raw.formaPagamento === "cartao"
+      ? raw.formaPagamento
+      : "pix";
+
+  return {
+    id: snapshot.id,
+    excursaoId: str(raw.excursaoId),
+    passageiroId: str(raw.passageiroId),
+    statusPagamento,
+    valorBrutoAcordado: bruto,
+    taxaCartao: taxa,
+    valorPago: pago,
+    formaPagamento,
+    parcelas: Math.max(1, num(raw.parcelas, 1)),
+    observacoes: str(raw.observacoes),
+    checkinIda: raw.checkinIda === true,
+    checkinVolta: raw.checkinVolta === true,
+    snapshot: normalizeSnapshot(raw.snapshot),
+    createdAt: (raw.createdAt as Timestamp | null | undefined) ?? null,
+    updatedAt: (raw.updatedAt as Timestamp | null | undefined) ?? null,
+  };
+}
+
+function timestampMillis(value: Timestamp | null | undefined): number {
+  return typeof value?.toMillis === "function" ? value.toMillis() : 0;
+}
+
+function roundCurrency(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+async function deleteDocuments(
+  db: Firestore,
+  references: DocumentReference[],
+): Promise<void> {
+  // O limite de operações de um WriteBatch é 500.
+  const CHUNK_SIZE = 400;
+
+  for (let index = 0; index < references.length; index += CHUNK_SIZE) {
+    const batch = writeBatch(db);
+    references
+      .slice(index, index + CHUNK_SIZE)
+      .forEach((reference) => batch.delete(reference));
+    await batch.commit();
+  }
+}
+
+async function getPassageirosSnapshots(excursaoId: string | null) {
+  const collectionRef = collection(getDb(), COLLECTIONS.passageiros);
+  const listQuery = excursaoId
+    ? query(collectionRef, where("excursaoId", "==", excursaoId))
+    : query(collectionRef);
+
+  return getDocs(listQuery);
+}
+
+async function getReservasSnapshots(excursaoId: string | null) {
+  const collectionRef = collection(getDb(), COLLECTIONS.reservas);
+  const listQuery = excursaoId
+    ? query(collectionRef, where("excursaoId", "==", excursaoId))
+    : query(collectionRef);
+
+  return getDocs(listQuery);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                 Excursões                                  */
+/* -------------------------------------------------------------------------- */
+
+export async function createExcursao(
+  input: ExcursaoInput,
+): Promise<string> {
+  const db = getDb();
+  const reference = doc(collection(db, COLLECTIONS.excursoes));
+
+  const batch = writeBatch(db);
+  batch.set(reference, {
+    ...input,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+
+  return reference.id;
+}
+
+export async function getExcursao(
+  excursaoId: string,
+): Promise<Excursao | null> {
+  const snapshot = await getDoc(
+    doc(getDb(), COLLECTIONS.excursoes, excursaoId),
+  );
+
+  if (!snapshot.exists()) {
+    return null;
+  }
+
+  return toExcursao(snapshot);
+}
+
+export async function listExcursoes(
+  options: { limite?: number; tipoViagem?: TipoViagem } = {},
+): Promise<Excursao[]> {
+  const { limite = 50, tipoViagem } = options;
+  const collectionRef = collection(getDb(), COLLECTIONS.excursoes);
+  const listQuery = tipoViagem
+    ? query(collectionRef, where("tipoViagem", "==", tipoViagem))
+    : query(collectionRef);
+
+  const snapshot = await getDocs(listQuery);
+
+  return snapshot.docs
+    .map(toExcursao)
+    .sort(
+      (a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt),
+    )
+    .slice(0, limite);
+}
+
+/** Busca pública de uma excursão pelo slug usado em /reserva/[slug]. */
+export async function getExcursaoBySlug(
+  slug: string,
+): Promise<Excursao | null> {
+  const normalizado = slug.trim().toLowerCase();
+  if (!normalizado) {
+    return null;
+  }
+
+  const snapshot = await getDocs(
+    query(
+      collection(getDb(), COLLECTIONS.excursoes),
+      where("slug", "==", normalizado),
+    ),
+  );
+
+  if (!snapshot.empty) {
+    return toExcursao(snapshot.docs[0]);
+  }
+
+  // Fallback para documentos antigos que ainda não tinham o campo slug.
+  const todas = await listExcursoes({ limite: 100 });
+  return (
+    todas.find((excursao) => excursao.slug.toLowerCase() === normalizado) ??
+    null
+  );
+}
+
+export async function updateExcursao(
+  excursaoId: string,
+  changes: Partial<ExcursaoInput>,
+): Promise<void> {
+  await updateDoc(doc(getDb(), COLLECTIONS.excursoes, excursaoId), {
+    ...changes,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Remove a excursão e todos os passageiros/reservas vinculados. */
+export async function deleteExcursao(excursaoId: string): Promise<void> {
+  const db = getDb();
+  const [passageiros, reservas] = await Promise.all([
+    getPassageirosSnapshots(excursaoId),
+    getReservasSnapshots(excursaoId),
+  ]);
+
+  await deleteDocuments(db, [
+    doc(db, COLLECTIONS.excursoes, excursaoId),
+    ...passageiros.docs.map((item) => item.ref),
+    ...reservas.docs.map((item) => item.ref),
+  ]);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                Passageiros                                 */
+/* -------------------------------------------------------------------------- */
+
+export async function createPassageiro(
+  input: PassageiroInput,
+): Promise<string> {
+  const db = getDb();
+  const reference = doc(collection(db, COLLECTIONS.passageiros));
+  const batch = writeBatch(db);
+
+  batch.set(reference, {
+    ...input,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+
+  return reference.id;
+}
+
+export type ReservaSemVinculo = Omit<
+  ReservaInput,
+  "excursaoId" | "passageiroId"
+>;
+
+/** Cria passageiro e reserva padrão de forma atômica. */
+export async function createPassageiroComReserva(
+  passageiro: PassageiroInput,
+  reserva: ReservaSemVinculo,
+): Promise<{ passageiroId: string; reservaId: string }> {
+  const db = getDb();
+  const passageiroRef = doc(collection(db, COLLECTIONS.passageiros));
+  const reservaRef = doc(collection(db, COLLECTIONS.reservas));
+  const batch = writeBatch(db);
+
+  batch.set(passageiroRef, {
+    ...passageiro,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(reservaRef, {
+    ...reserva,
+    excursaoId: passageiro.excursaoId,
+    passageiroId: passageiroRef.id,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+
+  return {
+    passageiroId: passageiroRef.id,
+    reservaId: reservaRef.id,
+  };
+}
+
+/**
+ * Leitura direta de passageiros. Use `null` para carregar todos (painel) —
+ * útil como fallback quando o `onSnapshot` demora a conectar em rede móvel.
+ */
+export async function listPassageiros(
+  excursaoId: string | null,
+): Promise<Passageiro[]> {
+  const snapshot = await getPassageirosSnapshots(excursaoId);
+
+  return snapshot.docs
+    .map(toPassageiro)
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+export async function updatePassageiro(
+  passageiroId: string,
+  changes: Partial<PassageiroInput>,
+): Promise<void> {
+  await updateDoc(doc(getDb(), COLLECTIONS.passageiros, passageiroId), {
+    ...changes,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Remove o passageiro e as reservas vinculadas a ele. */
+export async function deletePassageiro(passageiroId: string): Promise<void> {
+  const db = getDb();
+  const reservas = await getDocs(
+    query(
+      collection(db, COLLECTIONS.reservas),
+      where("passageiroId", "==", passageiroId),
+    ),
+  );
+
+  await deleteDocuments(db, [
+    doc(db, COLLECTIONS.passageiros, passageiroId),
+    ...reservas.docs.map((item) => item.ref),
+  ]);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  Reservas                                  */
+/* -------------------------------------------------------------------------- */
+
+export async function createReserva(input: ReservaInput): Promise<string> {
+  const db = getDb();
+  const reference = doc(collection(db, COLLECTIONS.reservas));
+  const batch = writeBatch(db);
+
+  batch.set(reference, {
+    ...input,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+
+  return reference.id;
+}
+
+/** Leitura direta de reservas. Use `null` para carregar todas (painel). */
+export async function listReservas(
+  excursaoId: string | null,
+): Promise<Reserva[]> {
+  const snapshot = await getReservasSnapshots(excursaoId);
+
+  return snapshot.docs
+    .map(toReserva)
+    .sort(
+      (a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt),
+    );
+}
+
+export async function updateReserva(
+  reservaId: string,
+  changes: Partial<ReservaInput>,
+): Promise<void> {
+  await updateDoc(doc(getDb(), COLLECTIONS.reservas, reservaId), {
+    ...changes,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Confirma/desfaz o embarque de uma reserva na ida ou na volta. A gravação
+ * usa o cache offline do Firestore, então o check-in continua funcionando na
+ * porta do veículo mesmo sem conexão.
+ */
+export async function definirCheckin(
+  reservaId: string,
+  periodo: PeriodoCheckin,
+  embarcado: boolean,
+): Promise<void> {
+  const campo = periodo === "ida" ? "checkinIda" : "checkinVolta";
+
+  await updateDoc(doc(getDb(), COLLECTIONS.reservas, reservaId), {
+    [campo]: embarcado,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function deleteReserva(reservaId: string): Promise<void> {
+  await deleteDoc(doc(getDb(), COLLECTIONS.reservas, reservaId));
+}
+
+/* -------------------------------------------------------------------------- */
+/*                        Pré-cadastro público                                */
+/* -------------------------------------------------------------------------- */
+
+export interface PassageiroPreCadastro {
+  nome: string;
+  cpf: string;
+  rg: string;
+  dataNascimento: string;
+  telefone: string;
+  contatoEmergencia: string;
+  observacoes: string;
+  pontoEmbarqueId: string;
+  tipoPassageiro: TipoPassageiro;
+}
+
+export interface ResultadoPreCadastro {
+  excursaoId: string;
+  passageiros: Passageiro[];
+  reservas: Reserva[];
+  valorTotal: number;
+}
+
+function normalizarChave(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function encontrarPassageiroExistente(
+  entrada: PassageiroPreCadastro,
+  existentes: Passageiro[],
+  usados: Set<string>,
+): Passageiro | null {
+  const documento =
+    normalizarChave(entrada.cpf) || normalizarChave(entrada.rg);
+
+  if (documento) {
+    const porDocumento = existentes.find(
+      (passageiro) =>
+        !usados.has(passageiro.id) &&
+        (normalizarChave(passageiro.cpf) === documento ||
+          normalizarChave(passageiro.rg) === documento),
+    );
+
+    if (porDocumento) {
+      return porDocumento;
+    }
+  }
+
+  const nome = normalizarChave(entrada.nome);
+  if (!nome) {
+    return null;
+  }
+
+  return (
+    existentes.find(
+      (passageiro) =>
+        !usados.has(passageiro.id) &&
+        normalizarChave(passageiro.nome) === nome &&
+        passageiro.dataNascimento === entrada.dataNascimento,
+    ) ?? null
+  );
+}
+
+/**
+ * Registra o pré-cadastro público de um grupo (pagante principal + crianças de
+ * colo). Reaproveita passageiros existentes pelo documento/nome e cria uma
+ * reserva pendente para cada novo passageiro.
+ */
+export async function registrarPreCadastro(
+  excursao: Excursao,
+  entradas: PassageiroPreCadastro[],
+): Promise<ResultadoPreCadastro> {
+  if (entradas.length === 0) {
+    throw new Error("Informe ao menos um passageiro para continuar.");
+  }
+
+  const db = getDb();
+  const [existentes, reservasAtuais] = await Promise.all([
+    listPassageiros(excursao.id),
+    listReservas(excursao.id),
+  ]);
+
+  const usados = new Set<string>();
+  const correspondencias = entradas.map((entrada) => {
+    const existente = encontrarPassageiroExistente(entrada, existentes, usados);
+    if (existente) {
+      usados.add(existente.id);
+    }
+    return { entrada, existente };
+  });
+
+  const vagasOcupadas = existentes.filter(
+    (passageiro) => passageiro.tipoPassageiro === "pagante",
+  ).length;
+  const vagasRestantes = Math.max(0, excursao.vagasPagantes - vagasOcupadas);
+
+  const deltaPagantes = correspondencias.reduce((total, item) => {
+    const antes = item.existente?.tipoPassageiro === "pagante" ? 1 : 0;
+    const depois = item.entrada.tipoPassageiro === "pagante" ? 1 : 0;
+    return total + (depois - antes);
+  }, 0);
+
+  if (deltaPagantes > vagasRestantes) {
+    throw new Error(
+      vagasRestantes === 0
+        ? "Não há mais vagas pagantes disponíveis para esta excursão."
+        : `Restam apenas ${vagasRestantes} vaga(s) pagante(s) e esta reserva precisa de ${deltaPagantes}.`,
+    );
+  }
+
+  const batch = writeBatch(db);
+  const passageirosResultado: Passageiro[] = [];
+  const reservasResultado: Reserva[] = [];
+  let valorTotal = 0;
+
+  for (const { entrada, existente } of correspondencias) {
+    const passageiroRef = existente
+      ? doc(db, COLLECTIONS.passageiros, existente.id)
+      : doc(collection(db, COLLECTIONS.passageiros));
+
+    const ponto =
+      excursao.pontosEmbarque.find(
+        (item) => item.id === entrada.pontoEmbarqueId,
+      ) ?? null;
+
+    const nome = entrada.nome.trim() || existente?.nome || "";
+    const cpf = entrada.cpf.trim() || existente?.cpf || "";
+    const rg = entrada.rg.trim() || existente?.rg || "";
+    const telefone = entrada.telefone.trim() || existente?.telefone || "";
+    const contatoEmergencia =
+      entrada.contatoEmergencia.trim() ||
+      existente?.contatoEmergencia ||
+      "";
+    const dataNascimento =
+      entrada.dataNascimento || existente?.dataNascimento || null;
+    const pontoEmbarqueId =
+      entrada.pontoEmbarqueId || existente?.pontoEmbarqueId || null;
+    // Não apaga observações médicas já cadastradas quando o campo vem vazio.
+    const observacoes =
+      entrada.observacoes.trim() || existente?.observacoes || "";
+
+    const dadosPassageiro = {
+      excursaoId: excursao.id,
+      nome,
+      cpf,
+      rg,
+      dataNascimento,
+      telefone,
+      contatoEmergencia,
+      tipoPassageiro: entrada.tipoPassageiro,
+      pontoEmbarqueId,
+      quartoId: existente?.quartoId ?? null,
+      poltrona:
+        entrada.tipoPassageiro === "colo"
+          ? null
+          : (existente?.poltrona ?? null),
+      observacoes,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (existente) {
+      batch.set(passageiroRef, dadosPassageiro, { merge: true });
+    } else {
+      batch.set(passageiroRef, {
+        ...dadosPassageiro,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    passageirosResultado.push({
+      id: passageiroRef.id,
+      excursaoId: excursao.id,
+      nome,
+      cpf,
+      rg,
+      dataNascimento,
+      telefone,
+      contatoEmergencia,
+      tipoPassageiro: entrada.tipoPassageiro,
+      pontoEmbarqueId,
+      quartoId: existente?.quartoId ?? null,
+      poltrona:
+        entrada.tipoPassageiro === "colo"
+          ? null
+          : (existente?.poltrona ?? null),
+      observacoes,
+      createdAt: existente?.createdAt ?? null,
+      updatedAt: existente?.updatedAt ?? null,
+    });
+
+    const valorBruto =
+      entrada.tipoPassageiro === "pagante" ? excursao.valorPassagem : 0;
+
+    const snapshot: ReservaSnapshot = {
+      passageiroNome: nome,
+      passageiroCpf: cpf,
+      passageiroRg: rg,
+      passageiroDataNascimento: dataNascimento,
+      passageiroTelefone: telefone,
+      passageiroContatoEmergencia: contatoEmergencia,
+      tipoPassageiro: entrada.tipoPassageiro,
+      pontoEmbarqueId: ponto?.id ?? pontoEmbarqueId,
+      pontoEmbarqueNome: ponto?.nome ?? "",
+      pontoEmbarqueHorario: ponto?.horario ?? "",
+      excursaoId: excursao.id,
+      excursaoTitulo: excursao.titulo,
+      excursaoSlug: excursao.slug,
+      dataSaida: excursao.dataSaida,
+      dataRetorno: excursao.dataRetorno,
+    };
+
+    const reservaExistente = reservasAtuais.find(
+      (reserva) => reserva.passageiroId === passageiroRef.id,
+    );
+
+    if (reservaExistente) {
+      const aindaNaoPago = reservaExistente.valorPago <= 0;
+      const alteracoes: Record<string, unknown> = {
+        snapshot,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (aindaNaoPago) {
+        alteracoes.statusPagamento = "pendente";
+        alteracoes.valorBrutoAcordado = valorBruto;
+        alteracoes.taxaCartao = 0;
+        alteracoes.valorPago = 0;
+        alteracoes.formaPagamento = "pix";
+      }
+
+      batch.update(
+        doc(db, COLLECTIONS.reservas, reservaExistente.id),
+        alteracoes,
+      );
+
+      reservasResultado.push({
+        ...reservaExistente,
+        ...(aindaNaoPago
+          ? {
+              statusPagamento: "pendente" as const,
+              valorBrutoAcordado: valorBruto,
+              taxaCartao: 0,
+              valorPago: 0,
+              formaPagamento: "pix" as const,
+            }
+          : {}),
+        snapshot,
+      });
+    } else {
+      const reservaRef = doc(collection(db, COLLECTIONS.reservas));
+      const observacoes =
+        entrada.tipoPassageiro === "pagante"
+          ? "Pré-cadastro público aguardando sinal."
+          : "Criança de colo sem cobrança.";
+
+      batch.set(reservaRef, {
+        excursaoId: excursao.id,
+        passageiroId: passageiroRef.id,
+        statusPagamento: "pendente",
+        valorBrutoAcordado: valorBruto,
+        taxaCartao: 0,
+        valorPago: 0,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes,
+        checkinIda: false,
+        checkinVolta: false,
+        snapshot,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      reservasResultado.push({
+        id: reservaRef.id,
+        excursaoId: excursao.id,
+        passageiroId: passageiroRef.id,
+        statusPagamento: "pendente",
+        valorBrutoAcordado: valorBruto,
+        taxaCartao: 0,
+        valorPago: 0,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes,
+        checkinIda: false,
+        checkinVolta: false,
+        snapshot,
+        createdAt: null,
+        updatedAt: null,
+      });
+    }
+
+    if (entrada.tipoPassageiro === "pagante") {
+      valorTotal += valorBruto;
+    }
+  }
+
+  await batch.commit();
+
+  return {
+    excursaoId: excursao.id,
+    passageiros: passageirosResultado,
+    reservas: reservasResultado,
+    valorTotal: roundCurrency(valorTotal),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Tempo real                                    */
+/* -------------------------------------------------------------------------- */
+
+export function subscribeExcursoes(
+  onData: (excursoes: Excursao[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(getDb(), COLLECTIONS.excursoes)),
+    (snapshot) => {
+      onData(
+        snapshot.docs
+          .map(toExcursao)
+          .sort(
+            (a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt),
+          ),
+      );
+    },
+    (error) => onError?.(error),
+  );
+}
+
+export function subscribeExcursao(
+  excursaoId: string,
+  onData: (excursao: Excursao | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(getDb(), COLLECTIONS.excursoes, excursaoId),
+    (snapshot) => {
+      onData(snapshot.exists() ? toExcursao(snapshot) : null);
+    },
+    (error) => onError?.(error),
+  );
+}
+
+export function subscribePassageiros(
+  excursaoId: string | null,
+  onData: (passageiros: Passageiro[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const collectionRef = collection(getDb(), COLLECTIONS.passageiros);
+  const listQuery = excursaoId
+    ? query(collectionRef, where("excursaoId", "==", excursaoId))
+    : query(collectionRef);
+
+  return onSnapshot(
+    listQuery,
+    (snapshot) => {
+      onData(
+        snapshot.docs
+          .map(toPassageiro)
+          .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
+      );
+    },
+    (error) => onError?.(error),
+  );
+}
+
+export function subscribeReservas(
+  excursaoId: string | null,
+  onData: (reservas: Reserva[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const collectionRef = collection(getDb(), COLLECTIONS.reservas);
+  const listQuery = excursaoId
+    ? query(collectionRef, where("excursaoId", "==", excursaoId))
+    : query(collectionRef);
+
+  return onSnapshot(
+    listQuery,
+    (snapshot) => {
+      onData(
+        snapshot.docs
+          .map(toReserva)
+          .sort(
+            (a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt),
+          ),
+      );
+    },
+    (error) => onError?.(error),
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                 Financeiro                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Calcula os totais de uma excursão. Passageiros "colo" entram no total de
+ * pessoas a bordo, mas não consomem vagasPagantes.
+ */
+export function calcularResumoFinanceiro(
+  excursao: Pick<Excursao, "vagasPagantes" | "valorPassagem" | "custos">,
+  passageiros: Pick<Passageiro, "tipoPassageiro">[],
+  reservas: Pick<
+    Reserva,
+    "valorBrutoAcordado" | "taxaCartao" | "valorPago"
+  >[],
+): ResumoFinanceiro {
+  const totalPassageiros = passageiros.length;
+  const totalPagantes = passageiros.filter(
+    (passageiro) => passageiro.tipoPassageiro === "pagante",
+  ).length;
+  const totalColo = totalPassageiros - totalPagantes;
+
+  const valorBrutoAcordado = roundCurrency(
+    reservas.reduce(
+      (total, reserva) => total + reserva.valorBrutoAcordado,
+      0,
+    ),
+  );
+  const totalTaxasCartao = roundCurrency(
+    reservas.reduce((total, reserva) => total + reserva.taxaCartao, 0),
+  );
+  const valorPago = roundCurrency(
+    reservas.reduce((total, reserva) => total + reserva.valorPago, 0),
+  );
+
+  const custos = excursao.custos;
+  const custosFixos = roundCurrency(
+    custos.frete + custos.guia + custos.hospedagem + custos.extras,
+  );
+  const custosVariaveisTotais = roundCurrency(
+    custos.taxasVariaveisPorPassageiro * totalPassageiros,
+  );
+
+  const margemPorPagante =
+    excursao.valorPassagem - custos.taxasVariaveisPorPassageiro;
+  const pontoEquilibrio =
+    custosFixos <= 0
+      ? 0
+      : margemPorPagante > 0
+        ? Math.ceil(custosFixos / margemPorPagante)
+        : null;
+
+  return {
+    totalPassageiros,
+    totalPagantes,
+    totalColo,
+    vagasOcupadas: totalPagantes,
+    vagasPagantes: excursao.vagasPagantes,
+    vagasRestantes: Math.max(0, excursao.vagasPagantes - totalPagantes),
+    valorBrutoAcordado,
+    totalTaxasCartao,
+    valorPago,
+    receitaLiquida: roundCurrency(valorPago - totalTaxasCartao),
+    saldoDevedor: roundCurrency(Math.max(0, valorBrutoAcordado - valorPago)),
+    custosFixos,
+    custosVariaveisTotais,
+    pontoEquilibrio,
+    lucroLiquidoProjetado: roundCurrency(
+      valorBrutoAcordado -
+        totalTaxasCartao -
+        custosFixos -
+        custosVariaveisTotais,
+    ),
+  };
+}
+
+export async function getExcursaoCompleta(
+  excursaoId: string,
+): Promise<ExcursaoCompleta | null> {
+  const excursao = await getExcursao(excursaoId);
+
+  if (!excursao) {
+    return null;
+  }
+
+  const [passageiros, reservas] = await Promise.all([
+    listPassageiros(excursaoId),
+    listReservas(excursaoId),
+  ]);
+
+  return {
+    excursao,
+    passageiros,
+    reservas,
+    resumo: calcularResumoFinanceiro(excursao, passageiros, reservas),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                    Seed                                    */
+/* -------------------------------------------------------------------------- */
+
+const PONTOS_EMBARQUE: PontoEmbarque[] = [
+  {
+    id: "ponto-centro",
+    nome: "Centro — Av. Borges de Medeiros",
+    horario: "06:30",
+    ordem: 1,
+  },
+  {
+    id: "ponto-rodoviaria",
+    nome: "Rodoviária — Plataforma 12",
+    horario: "07:00",
+    ordem: 2,
+  },
+  {
+    id: "ponto-zona-sul",
+    nome: "Zona Sul — Praça Wenceslau Escobar",
+    horario: "07:30",
+    ordem: 3,
+  },
+];
+
+const QUARTOS: Quarto[] = [
+  { id: "quarto-101", nome: "Quarto 101", capacidade: 4 },
+  { id: "quarto-102", nome: "Quarto 102", capacidade: 4 },
+  { id: "quarto-103", nome: "Quarto 103", capacidade: 4 },
+];
+
+interface PassageiroSeed {
+  nome: string;
+  cpf: string;
+  rg: string;
+  dataNascimento: string;
+  telefone: string;
+  contatoEmergencia: string;
+  tipoPassageiro: "pagante" | "colo";
+  pontoEmbarqueId: string;
+  quartoId: string | null;
+  poltrona: number | null;
+  observacoes: string;
+  financeiro: {
+    statusPagamento: StatusPagamento;
+    valorBrutoAcordado: number;
+    taxaCartao: number;
+    valorPago: number;
+    formaPagamento: "pix" | "dinheiro" | "cartao";
+    parcelas: number;
+    observacoes: string;
+  };
+}
+
+function addDays(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Cria uma excursão completa de teste com pontos de embarque, quartos,
+ * passageiros pagantes e de colo, poltronas, além de reservas com formas de
+ * pagamento e estágios financeiros variados.
+ */
+export async function seedExcursaoTeste(
+  tipoViagem: TipoViagem = "pernoite",
+): Promise<ResultadoSeed> {
+  const db = getDb();
+  const pernoite = tipoViagem === "pernoite";
+
+  const passageirosSeed: PassageiroSeed[] = [
+    {
+      nome: "Maria Oliveira",
+      cpf: "123.456.789-00",
+      rg: "1234567890",
+      dataNascimento: "1984-04-12",
+      telefone: "(51) 99999-1001",
+      contatoEmergencia: "João Oliveira — (51) 99999-1002",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-centro",
+      quartoId: "quarto-101",
+      poltrona: 1,
+      observacoes: "Prefere assento na janela.",
+      financeiro: {
+        statusPagamento: "quitado",
+        valorBrutoAcordado: 890,
+        taxaCartao: 0,
+        valorPago: 890,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes: "Pagamento integral via Pix.",
+      },
+    },
+    {
+      nome: "João Oliveira",
+      cpf: "234.567.890-11",
+      rg: "2345678901",
+      dataNascimento: "1981-09-30",
+      telefone: "(51) 99999-1002",
+      contatoEmergencia: "Maria Oliveira — (51) 99999-1001",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-centro",
+      quartoId: "quarto-101",
+      poltrona: 2,
+      observacoes: "",
+      financeiro: {
+        statusPagamento: "sinal_pago",
+        valorBrutoAcordado: 890,
+        taxaCartao: 0,
+        valorPago: 400,
+        formaPagamento: "dinheiro",
+        parcelas: 1,
+        observacoes: "Entrada de R$ 400,00; restante na saída.",
+      },
+    },
+    {
+      nome: "Ana Souza",
+      cpf: "345.678.901-22",
+      rg: "3456789012",
+      dataNascimento: "1992-02-18",
+      telefone: "(51) 99999-1003",
+      contatoEmergencia: "Pedro Souza — (51) 99999-1003",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-centro",
+      quartoId: "quarto-101",
+      poltrona: 3,
+      observacoes: "",
+      financeiro: {
+        statusPagamento: "quitado",
+        valorBrutoAcordado: 890,
+        taxaCartao: 31.15,
+        valorPago: 890,
+        formaPagamento: "cartao",
+        parcelas: 3,
+        observacoes: "Cartão de crédito em 3x (taxa de 3,5%).",
+      },
+    },
+    {
+      nome: "Pedro Souza",
+      cpf: "",
+      rg: "",
+      dataNascimento: "2021-04-10",
+      telefone: "(51) 99999-1003",
+      contatoEmergencia: "Ana Souza — (51) 99999-1003",
+      tipoPassageiro: "colo",
+      pontoEmbarqueId: "ponto-centro",
+      quartoId: "quarto-101",
+      poltrona: null,
+      observacoes: "Criança de colo; viaja com Ana Souza.",
+      financeiro: {
+        statusPagamento: "quitado",
+        valorBrutoAcordado: 0,
+        taxaCartao: 0,
+        valorPago: 0,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes: "Sem cobrança para criança de colo.",
+      },
+    },
+    {
+      nome: "Carlos Lima",
+      cpf: "456.789.012-33",
+      rg: "4567890123",
+      dataNascimento: "1975-06-21",
+      telefone: "(51) 99999-1004",
+      contatoEmergencia: "Fernanda Lima — (51) 99999-1004",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-rodoviaria",
+      quartoId: "quarto-102",
+      poltrona: 4,
+      observacoes: "",
+      financeiro: {
+        statusPagamento: "sinal_pago",
+        valorBrutoAcordado: 890,
+        taxaCartao: 0,
+        valorPago: 300,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes: "Primeira parcela paga; saldo para 30 dias antes da viagem.",
+      },
+    },
+    {
+      nome: "Fernanda Lima",
+      cpf: "567.890.123-44",
+      rg: "5678901234",
+      dataNascimento: "1978-11-03",
+      telefone: "(51) 99999-1004",
+      contatoEmergencia: "Carlos Lima — (51) 99999-1004",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-rodoviaria",
+      quartoId: "quarto-102",
+      poltrona: 5,
+      observacoes: "",
+      financeiro: {
+        statusPagamento: "quitado",
+        valorBrutoAcordado: 890,
+        taxaCartao: 31.15,
+        valorPago: 890,
+        formaPagamento: "cartao",
+        parcelas: 3,
+        observacoes: "Cartão de crédito em 3x (taxa de 3,5%).",
+      },
+    },
+    {
+      nome: "Beatriz Lima",
+      cpf: "",
+      rg: "",
+      dataNascimento: "2022-08-15",
+      telefone: "(51) 99999-1004",
+      contatoEmergencia: "Fernanda Lima — (51) 99999-1004",
+      tipoPassageiro: "colo",
+      pontoEmbarqueId: "ponto-rodoviaria",
+      quartoId: "quarto-102",
+      poltrona: null,
+      observacoes: "Criança de colo; viaja com Fernanda Lima.",
+      financeiro: {
+        statusPagamento: "quitado",
+        valorBrutoAcordado: 0,
+        taxaCartao: 0,
+        valorPago: 0,
+        formaPagamento: "dinheiro",
+        parcelas: 1,
+        observacoes: "Sem cobrança para criança de colo.",
+      },
+    },
+    {
+      nome: "Rafael Costa",
+      cpf: "678.901.234-55",
+      rg: "6789012345",
+      dataNascimento: "1997-01-27",
+      telefone: "(51) 99999-1005",
+      contatoEmergencia: "Lucas Costa — (51) 99999-1005",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-zona-sul",
+      quartoId: "quarto-102",
+      poltrona: 6,
+      observacoes: "Viajando sozinho; aceita dividir quarto.",
+      financeiro: {
+        statusPagamento: "quitado",
+        valorBrutoAcordado: 890,
+        taxaCartao: 0,
+        valorPago: 890,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes: "Pagamento integral via Pix.",
+      },
+    },
+    {
+      nome: "Lucas Pereira",
+      cpf: "789.012.345-66",
+      rg: "7890123456",
+      dataNascimento: "1988-03-14",
+      telefone: "(51) 99999-1006",
+      contatoEmergencia: "Juliana Pereira — (51) 99999-1007",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-zona-sul",
+      quartoId: "quarto-103",
+      poltrona: 7,
+      observacoes: "",
+      financeiro: {
+        statusPagamento: "sinal_pago",
+        valorBrutoAcordado: 890,
+        taxaCartao: 31.15,
+        valorPago: 500,
+        formaPagamento: "cartao",
+        parcelas: 3,
+        observacoes: "Sinal no cartão; saldo em aberto.",
+      },
+    },
+    {
+      nome: "Juliana Pereira",
+      cpf: "890.123.456-77",
+      rg: "8901234567",
+      dataNascimento: "1990-12-05",
+      telefone: "(51) 99999-1007",
+      contatoEmergencia: "Lucas Pereira — (51) 99999-1006",
+      tipoPassageiro: "pagante",
+      pontoEmbarqueId: "ponto-zona-sul",
+      quartoId: "quarto-103",
+      poltrona: 8,
+      observacoes: "",
+      financeiro: {
+        statusPagamento: "pendente",
+        valorBrutoAcordado: 890,
+        taxaCartao: 0,
+        valorPago: 0,
+        formaPagamento: "pix",
+        parcelas: 1,
+        observacoes: "Aguardando primeiro pagamento.",
+      },
+    },
+  ];
+
+  const titulo = pernoite
+    ? "Serra Gaúcha — Natal Luz"
+    : "Vale dos Vinhedos — Bate e Volta";
+
+  const excursaoInput: ExcursaoInput = {
+    titulo,
+    destino: pernoite ? "Gramado e Canela - RS" : "Bento Gonçalves - RS",
+    slug: slugify(titulo),
+    tipoViagem,
+    dataSaida: addDays(pernoite ? 45 : 20),
+    dataRetorno: pernoite ? addDays(48) : null,
+    horarioSaida: pernoite ? "22:00" : "07:00",
+    horarioRetorno: pernoite ? "18:00" : "21:00",
+    vagasPagantes: 16,
+    valorPassagem: 890,
+    idadeLimiteColo: 6,
+    status: "aberta",
+    custos: {
+      frete: 3200,
+      guia: 500,
+      hospedagem: 1800,
+      taxasVariaveisPorPassageiro: 30,
+      extras: 300,
+    },
+    pontosEmbarque: PONTOS_EMBARQUE,
+    quartos: pernoite ? QUARTOS : [],
+    observacoes: pernoite
+      ? "Excursão de teste com 3 diárias, quartos compartilhados, pontos de embarque e pagamentos variados."
+      : "Excursão de teste de bate e volta, com pontos de embarque e pagamentos variados.",
+  };
+
+  const excursaoRef = doc(collection(db, COLLECTIONS.excursoes));
+  const batch = writeBatch(db);
+
+  batch.set(excursaoRef, {
+    ...excursaoInput,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  const passageirosParaResumo: Pick<Passageiro, "tipoPassageiro">[] = [];
+  const reservasParaResumo: Pick<
+    Reserva,
+    "valorBrutoAcordado" | "taxaCartao" | "valorPago"
+  >[] = [];
+
+  passageirosSeed.forEach((passageiro) => {
+    const passageiroRef = doc(collection(db, COLLECTIONS.passageiros));
+    const quartoId = pernoite ? passageiro.quartoId : null;
+    const poltrona =
+      passageiro.tipoPassageiro === "pagante" ? passageiro.poltrona : null;
+
+    batch.set(passageiroRef, {
+      excursaoId: excursaoRef.id,
+      nome: passageiro.nome,
+      cpf: passageiro.cpf,
+      rg: passageiro.rg,
+      dataNascimento: passageiro.dataNascimento,
+      telefone: passageiro.telefone,
+      contatoEmergencia: passageiro.contatoEmergencia,
+      tipoPassageiro: passageiro.tipoPassageiro,
+      pontoEmbarqueId: passageiro.pontoEmbarqueId,
+      quartoId,
+      poltrona,
+      observacoes: passageiro.observacoes,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    const reservaRef = doc(collection(db, COLLECTIONS.reservas));
+    batch.set(reservaRef, {
+      excursaoId: excursaoRef.id,
+      passageiroId: passageiroRef.id,
+      statusPagamento: passageiro.financeiro.statusPagamento,
+      valorBrutoAcordado: passageiro.financeiro.valorBrutoAcordado,
+      taxaCartao: passageiro.financeiro.taxaCartao,
+      valorPago: passageiro.financeiro.valorPago,
+      formaPagamento: passageiro.financeiro.formaPagamento,
+      parcelas: passageiro.financeiro.parcelas,
+      observacoes: passageiro.financeiro.observacoes,
+      checkinIda: false,
+      checkinVolta: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    passageirosParaResumo.push({
+      tipoPassageiro: passageiro.tipoPassageiro,
+    });
+    reservasParaResumo.push({
+      valorBrutoAcordado: passageiro.financeiro.valorBrutoAcordado,
+      taxaCartao: passageiro.financeiro.taxaCartao,
+      valorPago: passageiro.financeiro.valorPago,
+    });
+  });
+
+  await batch.commit();
+
+  return {
+    excursaoId: excursaoRef.id,
+    titulo: excursaoInput.titulo,
+    tipoViagem,
+    passageiros: passageirosParaResumo.length,
+    reservas: reservasParaResumo.length,
+    resumo: calcularResumoFinanceiro(
+      excursaoInput,
+      passageirosParaResumo,
+      reservasParaResumo,
+    ),
+  };
+}
