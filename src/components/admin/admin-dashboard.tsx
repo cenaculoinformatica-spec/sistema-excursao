@@ -402,7 +402,7 @@ export function AdminDashboard() {
                             : "text-sky-500"
                         }`}
                       />
-                      Mín. pacotes
+                      Mín. passageiros
                     </dt>
                     <dd
                       className={`mt-1 text-sm font-semibold ${
@@ -413,8 +413,17 @@ export function AdminDashboard() {
                     >
                       {minimoPacotes === null
                         ? "—"
-                        : `${minimoPacotes}/${excursao.vagasPagantes}`}
+                        : `${minimoPacotes} de ${excursao.vagasPagantes}`}
                     </dd>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      {minimoPacotes === null
+                        ? "Valor não cobre o custo variável"
+                        : minimoExcedeVagas
+                          ? "Meta acima das vagas"
+                          : resumo.totalPagantes >= minimoPacotes
+                            ? "Meta batida"
+                            : `Faltam ${minimoPacotes - resumo.totalPagantes}`}
+                    </p>
                   </div>
                   <div className="rounded-xl border border-slate-100 p-3 dark:border-white/10">
                     <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -494,9 +503,9 @@ export function AdminDashboard() {
 
       <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-400 dark:text-slate-500">
         <Wallet className="size-3.5" />
-        Receita líquida = valor pago - taxa de cartão. Mínimo de pacotes =
-        arredondamento para cima de custos fixos ÷ (valor do pacote - custo
-        variável por passageiro).
+        Receita líquida = valor pago - taxa de cartão. Mínimo de passageiros =
+        custos fixos ÷ (valor do pacote - custo variável total ÷ vagas),
+        arredondado para cima.
       </p>
 
       {modal ? (

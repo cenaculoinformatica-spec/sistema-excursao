@@ -78,6 +78,11 @@ export interface CustosExcursao {
   frete: number;
   guia: number;
   hospedagem: number;
+  /**
+   * Orçamento variável **total** da excursão (não por passageiro). O nome foi
+   * mantido por compatibilidade com documentos antigos; o custo unitário é
+   * obtido dividindo este valor pela quantidade de vagas pagantes.
+   */
   taxasVariaveisPorPassageiro: number;
   extras: number;
 }
@@ -106,9 +111,9 @@ export interface Excursao {
   status: StatusExcursao;
   custos: CustosExcursao;
   /**
-   * Quantidade mínima de pacotes vendidos para cobrir os custos fixos,
+   * Quantidade mínima de passageiros pagantes para cobrir os custos fixos,
    * calculada no cadastro/edição. `null` quando o valor do pacote não cobre
-   * o custo variável por passageiro. Opcional para documentos antigos.
+   * o custo variável unitário. Opcional para documentos antigos.
    */
   minimoPacotes?: number | null;
   pontosEmbarque: PontoEmbarque[];

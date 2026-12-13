@@ -650,7 +650,10 @@ export function ExcursaoFormModal({
                 }
               />
             </Field>
-            <Field label="Taxas variáveis/pax">
+            <Field
+              label="Custos variáveis (total)"
+              hint="Orçamento variável da excursão inteira. O custo por passageiro é rateado pelas vagas pagantes."
+            >
               <input
                 type="number"
                 min={0}
@@ -682,7 +685,7 @@ export function ExcursaoFormModal({
           <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Ponto de equilíbrio
+                Mínimo de pacotes vendidos
               </p>
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
@@ -698,11 +701,11 @@ export function ExcursaoFormModal({
                   : projecaoPacotes.custosFixos <= 0 &&
                       form.valorPassagem <= 0
                     ? "Aguardando dados"
-                    : `${projecaoPacotes.minimoPacotes} pacote(s)`}
+                    : `${projecaoPacotes.minimoPacotes} de ${projecaoPacotes.vagasPagantes} vaga(s)`}
               </span>
             </div>
 
-            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   Custos fixos
@@ -710,6 +713,24 @@ export function ExcursaoFormModal({
                 <dd className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
                   {formatCurrency(projecaoPacotes.custosFixos)}
                 </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Custo variável/pax
+                </dt>
+                <dd
+                  className={`mt-0.5 text-sm font-semibold ${
+                    projecaoPacotes.valorCobreCustoVariavel
+                      ? "text-slate-900 dark:text-white"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {formatCurrency(projecaoPacotes.custoVariavelPorPacote)}
+                </dd>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {formatCurrency(projecaoPacotes.custoVariavelTotal)} ÷{" "}
+                  {projecaoPacotes.vagasPagantes} vaga(s)
+                </p>
               </div>
               <div>
                 <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -726,8 +747,7 @@ export function ExcursaoFormModal({
                 </dd>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {formatCurrency(form.valorPassagem)} -{" "}
-                  {formatCurrency(projecaoPacotes.custoVariavelPorPacote)} de
-                  custo variável
+                  {formatCurrency(projecaoPacotes.custoVariavelPorPacote)}
                 </p>
               </div>
               <div>
@@ -752,20 +772,24 @@ export function ExcursaoFormModal({
             {!projecaoPacotes.valorCobreCustoVariavel &&
             (projecaoPacotes.custosFixos > 0 || form.valorPassagem > 0) ? (
               <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300">
-                O valor do pacote não cobre o custo variável por passageiro.
-                Aumente o valor do pacote ou reduza a taxa variável para a
-                excursão conseguir se pagar.
+                O valor do pacote não cobre o custo variável por passageiro
+                ({formatCurrency(projecaoPacotes.custoVariavelPorPacote)}). O
+                orçamento variável total de{" "}
+                {formatCurrency(projecaoPacotes.custoVariavelTotal)} é rateado
+                entre as {projecaoPacotes.vagasPagantes} vaga(s). Aumente o
+                valor do pacote, as vagas ou reduza o custo variável total.
               </p>
             ) : projecaoPacotes.vagasPagantes < 1 ? (
               <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
-                Informe pelo menos uma vaga pagante para comparar com o mínimo
-                de pacotes.
+                Informe pelo menos uma vaga pagante para ratear o custo
+                variável e comparar com o mínimo de pacotes.
               </p>
             ) : projecaoPacotes.excedeVagas ? (
               <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
-                O mínimo de {projecaoPacotes.minimoPacotes} pacotes ultrapassa
-                as {projecaoPacotes.vagasPagantes} vaga(s) disponíveis. Ajuste
-                o valor do pacote, os custos ou as vagas para fechar a conta.
+                O mínimo de {projecaoPacotes.minimoPacotes} passageiro(s)
+                pagante(s) ultrapassa as {projecaoPacotes.vagasPagantes}{" "}
+                vaga(s) disponíveis. Ajuste o valor do pacote, os custos ou as
+                vagas para fechar a conta.
               </p>
             ) : form.valorPassagem <= 0 && projecaoPacotes.custosFixos <= 0 ? (
               <p className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
@@ -774,8 +798,9 @@ export function ExcursaoFormModal({
               </p>
             ) : (
               <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300">
-                Vendendo {projecaoPacotes.minimoPacotes} de{" "}
-                {projecaoPacotes.vagasPagantes} vaga(s), os custos são cobertos.
+                Venda {projecaoPacotes.minimoPacotes} passageiro(s) pagante(s) —
+                ou seja, {projecaoPacotes.minimoPacotes} de{" "}
+                {projecaoPacotes.vagasPagantes} vaga(s) — para cobrir os custos.
                 O lucro projetado na lotação é{" "}
                 {formatCurrency(projecaoPacotes.lucroProjetadoNaLotacao)}.
               </p>

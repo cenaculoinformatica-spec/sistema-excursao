@@ -279,16 +279,20 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
           />
           <StatCard
             icon={Target}
-            label="Mínimo de pacotes"
+            label="Mínimo de passageiros"
             value={
-              minimoPacotes === null ? "—" : `${minimoPacotes} pacotes`
+              minimoPacotes === null
+                ? "—"
+                : `${minimoPacotes} de ${excursao.vagasPagantes} vagas`
             }
             hint={
               minimoPacotes === null
-                ? "O valor do pacote não cobre o custo variável"
+                ? "O valor do pacote não cobre o custo variável por passageiro"
                 : minimoExcedeVagas
-                  ? `Excede as ${excursao.vagasPagantes} vagas · fixos ${formatCurrency(resumo.custosFixos)}`
-                  : `${resumo.totalPagantes} vendido(s) · faltam ${pacotesFaltantes ?? 0}`
+                  ? `Meta acima das ${excursao.vagasPagantes} vagas · fixos ${formatCurrency(resumo.custosFixos)}`
+                  : resumo.totalPagantes >= minimoPacotes
+                    ? `${resumo.totalPagantes} pagante(s) · meta batida`
+                    : `${resumo.totalPagantes} pagante(s) · faltam ${pacotesFaltantes ?? 0}`
             }
             tone={
               minimoPacotes === null || minimoExcedeVagas

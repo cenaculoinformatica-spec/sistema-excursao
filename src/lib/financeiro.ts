@@ -4,13 +4,16 @@ import type { CustosExcursao } from "@/types";
 export interface ProjecaoPacotes {
   /** Soma de frete, guia, hospedagem e extras. */
   custosFixos: number;
-  /** Custo variável por passageiro/pacote. */
+  /** Orçamento variável total da excursão. */
+  custoVariavelTotal: number;
+  /** Custo variável por passageiro (total ÷ vagas). */
   custoVariavelPorPacote: number;
   /** valorPacote - custoVariavelPorPacote. */
   margemPorPacote: number;
   /**
-   * Quantidade mínima de pacotes para cobrir os custos fixos, arredondada
-   * para cima. `null` quando o valor do pacote não cobre o custo variável.
+   * Quantidade mínima de passageiros pagantes para cobrir os custos fixos,
+   * arredondada para cima. `null` quando o valor do pacote não cobre o custo
+   * variável unitário.
    */
   minimoPacotes: number | null;
   vagasPagantes: number;
@@ -31,14 +34,19 @@ function arredondarMoeda(value: number): number {
 }
 
 /**
- * Calcula a quantidade mínima de pacotes vendidos para cobrir os custos da
- * excursão:
+ * Calcula a quantidade mínima de passageiros pagantes/pacotes vendidos para
+ * cobrir os custos da excursão.
  *
- *   mínimo = ceil(custosFixos / (valorPacote - custoVariavelPorPacote))
+ * O campo `taxasVariaveisPorPassageiro` guarda o **orçamento variável total**
+ * da excursão (nome mantido por compatibilidade). O custo unitário é obtido
+ * dividindo esse total pela quantidade de vagas pagantes:
+ *
+ *   custoUnitário = custoVariavelTotal / vagas
+ *   mínimo = ceil(custosFixos / (valorPacote - custoUnitário))
  *
  * Casos tratados:
  * - sem custos fixos → 0 pacotes;
- * - valor do pacote menor/igual ao custo variável → `null` (não fecha a conta);
+ * - valor do pacote menor/igual ao custo unitário → `null` (não fecha a conta);
  * - mínimo acima das vagas → `excedeVagas = true`.
  */
 export function calcularProjecaoPacotes({
@@ -56,11 +64,16 @@ export function calcularProjecaoPacotes({
       valorSeguro(custos.hospedagem) +
       valorSeguro(custos.extras),
   );
-  const custoVariavelPorPacote = arredondarMoeda(
+  const custoVariavelTotal = arredondarMoeda(
     Math.max(0, valorSeguro(custos.taxasVariaveisPorPassageiro)),
   );
   const preco = Math.max(0, valorSeguro(valorPacote));
   const capacidade = Math.max(0, Math.floor(valorSeguro(vagasPagantes)));
+
+  // Sem vagas ainda não há como ratear; usamos 0 para não disparar um falso
+  // aviso de margem negativa enquanto o formulário está sendo preenchido.
+  const custoVariavelPorPacote =
+    capacidade > 0 ? arredondarMoeda(custoVariavelTotal / capacidade) : 0;
 
   const margemPorPacote = arredondarMoeda(preco - custoVariavelPorPacote);
   const valorCobreCustoVariavel = margemPorPacote > 0;
@@ -76,12 +89,13 @@ export function calcularProjecaoPacotes({
 
   return {
     custosFixos,
+    custoVariavelTotal,
     custoVariavelPorPacote,
     margemPorPacote,
     minimoPacotes,
     vagasPagantes: capacidade,
     lucroProjetadoNaLotacao: arredondarMoeda(
-      margemPorPacote * capacidade - custosFixos,
+      preco * capacidade - custoVariavelTotal - custosFixos,
     ),
     valorCobreCustoVariavel,
     excedeVagas: minimoPacotes !== null && minimoPacotes > capacidade,

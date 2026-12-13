@@ -35,9 +35,11 @@ validação do domínio.
   receita líquida (`valorPago - taxaCartao`), saldo a receber, custos fixos e
   variáveis, ponto de equilíbrio e lucro líquido projetado.
 - **Mínimo de pacotes** calculado no formulário conforme valor do pacote,
-  vagas e custos, com `Math.ceil`, alerta quando o valor não cobre o custo
-  variável e comparação com as vagas disponíveis. O valor é salvo na excursão
-  e aparece no painel e no detalhe.
+  vagas e custos. O campo de custos variáveis guarda o **orçamento total** da
+  excursão; o custo unitário é rateado pelas vagas. O cálculo usa `Math.ceil`,
+  alerta quando o valor não cobre o custo variável unitário e compara com as
+  vagas disponíveis. O valor é salvo na excursão e aparece no painel e no
+  detalhe com o total de passageiros necessários e quantos ainda faltam.
 - **Mapa de poltronas** e **ocupação dos quartos** com atribuição rápida.
 - **Lista oficial** para impressão, ordenada por ponto de embarque (motorista)
   ou alfabeticamente (ANTT/seguro), incluindo passageiros de colo.

@@ -197,19 +197,14 @@ function toExcursao(snapshot: {
     num(raw.valorPadraoPagante, 0),
   );
   const custos = normalizeCustos(raw.custos);
-  const minimoCalculado = calcularProjecaoPacotes({
+  // Recalcula sempre a partir dos campos atuais. Valores gravados por versões
+  // anteriores usavam outra fórmula (taxa variável tratada como unitária) e
+  // ficariam defasados; o campo salvo serve apenas como snapshot para relatórios.
+  const minimoPacotes = calcularProjecaoPacotes({
     valorPacote: valorPassagem,
     vagasPagantes,
     custos,
   }).minimoPacotes;
-  // Documentos antigos não têm o campo: recalcula na leitura. Quando existe
-  // (inclusive `null`, que representa margem insuficiente), preserva o valor.
-  const minimoPacotes = Object.prototype.hasOwnProperty.call(
-    raw,
-    "minimoPacotes",
-  )
-    ? nullableNum(raw.minimoPacotes)
-    : minimoCalculado;
 
   return {
     id: snapshot.id,
@@ -1083,9 +1078,8 @@ export function calcularResumoFinanceiro(
     custos,
   });
   const custosFixos = projecao.custosFixos;
-  const custosVariaveisTotais = roundCurrency(
-    custos.taxasVariaveisPorPassageiro * totalPassageiros,
-  );
+  // O campo guarda o orçamento variável total da excursão.
+  const custosVariaveisTotais = projecao.custoVariavelTotal;
   const pontoEquilibrio = projecao.minimoPacotes;
 
   return {
@@ -1441,7 +1435,7 @@ export async function seedExcursaoTeste(
     frete: 3200,
     guia: 500,
     hospedagem: 1800,
-    taxasVariaveisPorPassageiro: 30,
+    taxasVariaveisPorPassageiro: 480,
     extras: 300,
   };
 
