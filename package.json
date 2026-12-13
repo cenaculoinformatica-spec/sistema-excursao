@@ -7,18 +7,19 @@
     "build": "next build",
     "start": "next start"
   },
-  "dependencies": {
-    "firebase": "^13.5.0",
-    "lucide-react": "^1.90.0",
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+  "engines": {
+    "node": ">=20.9.0"
   },
-  "devDependencies": {
+  "dependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "firebase": "^13.5.0",
+    "lucide-react": "^1.90.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
