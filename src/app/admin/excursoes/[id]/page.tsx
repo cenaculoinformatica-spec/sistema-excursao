@@ -2,8 +2,7 @@ import { ExcursaoDetalhe } from "@/components/admin/excursao-detalhe";
 
 // A rota é totalmente dinâmica (ID no caminho) e carrega dados do Firestore no
 // cliente; por isso não há uma versão estática para pré-renderizar.
-export const instant = false;
-
+// Sem `instant = false` para compatibilidade com Netlify (requer cacheComponents experimental).
 export default async function AdminExcursaoPage({
   params,
 }: {

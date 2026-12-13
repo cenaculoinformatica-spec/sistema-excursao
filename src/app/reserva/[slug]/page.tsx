@@ -3,8 +3,7 @@ import type { Metadata } from "next";
 import { ReservaPublica } from "@/components/reserva/reserva-publica";
 
 // A excursão é identificada pelo slug e carregada do Firestore no cliente.
-export const instant = false;
-
+// Sem `instant = false` para compatibilidade com Netlify (requer cacheComponents experimental).
 export const metadata: Metadata = {
   title: "Pré-cadastro de excursão — Rota Certa",
   description:

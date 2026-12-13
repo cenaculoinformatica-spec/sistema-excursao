@@ -4,8 +4,7 @@ import { CheckinPanel } from "@/components/checkin/checkin-panel";
 
 // A lista de embarque é carregada do Firestore no cliente e atualizada em
 // tempo real; não há uma versão estática para pré-renderizar.
-export const instant = false;
-
+// Sem `instant = false` para compatibilidade com Netlify (requer cacheComponents experimental).
 export const metadata: Metadata = {
   title: "Check-in de embarque — Rota Certa",
   description:
