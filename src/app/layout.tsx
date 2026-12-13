@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -18,7 +19,10 @@ export const metadata: Metadata = {
     "Base Next.js para gerenciar excursões, passageiros, quartos, pontos de embarque e reservas com Firestore.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+// Props explícitas em vez de LayoutProps<"/">: o tipo global é gerado em
+// .next/types durante o build e não existe em um checkout limpo (CI/Netlify),
+// o que quebrava `tsc --noEmit` com TS2304.
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="pt-BR"

@@ -1,18 +1,28 @@
-# netlify.toml — Configuração para @netlify/plugin-nextjs
-# Este arquivo garante que o build do Next.js gere corretamente os assets
-# estáticos e as funções serverless necessárias.
+# netlify.toml — Configuração limpa para Next.js 16 + @netlify/plugin-nextjs
+#
+# IMPORTANTE: não defina `publish` nem `functions` aqui. O
+# @netlify/plugin-nextjs configura automaticamente:
+#   - publish = ".next"        (inclui .next/static → /_next/static/* servido corretamente)
+#   - functions = ".next/server" (rotas dinâmicas como Netlify Functions)
+# Apontar publish para ".next/server" fazia o Netlify servir HTML no lugar
+# dos chunks JS de /_next/static/, causando "Unexpected token '{'".
 
 [build]
   command = "npm run build"
-  publish = ".next/server"
-  functions = ".next/server/**/*"
 
 [build.environment]
-  NEXT_TELEMETRY_DISABLED = "1"
   NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+  # Não usar cache do .next entre builds: tipos gerados (.next/types) podem
+  # ficar defasados e quebrar a etapa "Running TypeScript" do build.
+  NETLIFY_BUILD_CACHE = ""
 
-# O plugin @netlify/plugin-nextjs detecta automaticamente as rotas,
-# mas estes headers garantem MIME types corretos para chunks JS/CSS.
+# Plugin oficial: instala redirects corretos, serve /_next/static e cria as
+# funções serverless para rotas dinâmicas (ƒ).
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# Cache longo e imutável apenas para assets estáticos do Next (hash no nome).
 [[headers]]
   for = "/_next/static/*"
   [headers.values]
@@ -23,17 +33,3 @@
   for = "/_next/image*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
-
-# Garante que rotas de API/Funções Next.js funcionem
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/:splat"
-  status = 200
-
-# SPA fallback para rotas do App Router que não são pré-renderizadas
-# (ex.: /reserva/[slug], /checkin/[id], /admin/excursoes/[id])
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-  conditions = {Role = ["admin"]}

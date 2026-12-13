@@ -1,12 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  // Desabilitado: cacheComponents e partialPrefetching são experimentais
-  // e requerem servidor Next.js; incompatíveis com @netlify/plugin-nextjs
-  // em modo estático/híbrido. Removidos para garantir build estável na Netlify.
-  // cacheComponents: true,
-  // partialPrefetching: true,
+  // Compatível com @netlify/plugin-nextjs:
+  // - cacheComponents e partialPrefetching ficam DESABILITADOS (são
+  //   experimentais e exigem servidor Next.js em runtime; quebram o build
+  //   servido pelo plugin na Netlify).
+  // - Turbopack permanece como bundler padrão do Next 16.
   turbopack: {
     rules: {
       "*.css": {
