@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 
 import { novoId, slugify } from "@/lib/admin";
+import { calcularProjecaoPacotes } from "@/lib/financeiro";
+import { formatCurrency } from "@/lib/format";
 import { createExcursao, updateExcursao } from "@/services/firestore";
 import {
   STATUS_EXCURSAO,
@@ -147,6 +149,13 @@ export function ExcursaoFormModal({
   const [erro, setErro] = useState<string | null>(null);
 
   const editando = Boolean(excursao);
+
+  // Recalcula a cada digitação: valor do pacote, vagas e custos.
+  const projecaoPacotes = calcularProjecaoPacotes({
+    valorPacote: form.valorPassagem,
+    vagasPagantes: form.vagasPagantes,
+    custos: form.custos,
+  });
 
   function atualizar<K extends keyof ExcursaoFormState>(
     campo: K,
@@ -364,6 +373,7 @@ export function ExcursaoFormModal({
         idadeLimiteColo: form.idadeLimiteColo,
         status: form.status,
         custos: form.custos,
+        minimoPacotes: projecaoPacotes.minimoPacotes,
         pontosEmbarque: form.pontosEmbarque.map((ponto, index) => ({
           id: ponto.id,
           nome: ponto.nome.trim(),
@@ -667,6 +677,109 @@ export function ExcursaoFormModal({
                 }
               />
             </Field>
+          </div>
+
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Ponto de equilíbrio
+              </p>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                  projecaoPacotes.minimoPacotes === null
+                    ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300"
+                    : projecaoPacotes.excedeVagas
+                      ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300"
+                }`}
+              >
+                {projecaoPacotes.minimoPacotes === null
+                  ? "Não fecha a conta"
+                  : projecaoPacotes.custosFixos <= 0 &&
+                      form.valorPassagem <= 0
+                    ? "Aguardando dados"
+                    : `${projecaoPacotes.minimoPacotes} pacote(s)`}
+              </span>
+            </div>
+
+            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Custos fixos
+                </dt>
+                <dd className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-white">
+                  {formatCurrency(projecaoPacotes.custosFixos)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Margem por pacote
+                </dt>
+                <dd
+                  className={`mt-0.5 text-sm font-semibold ${
+                    projecaoPacotes.valorCobreCustoVariavel
+                      ? "text-slate-900 dark:text-white"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {formatCurrency(projecaoPacotes.margemPorPacote)}
+                </dd>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {formatCurrency(form.valorPassagem)} -{" "}
+                  {formatCurrency(projecaoPacotes.custoVariavelPorPacote)} de
+                  custo variável
+                </p>
+              </div>
+              <div>
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Lucro na lotação
+                </dt>
+                <dd
+                  className={`mt-0.5 text-sm font-semibold ${
+                    projecaoPacotes.lucroProjetadoNaLotacao >= 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                  }`}
+                >
+                  {formatCurrency(projecaoPacotes.lucroProjetadoNaLotacao)}
+                </dd>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {projecaoPacotes.vagasPagantes} vaga(s) pagante(s)
+                </p>
+              </div>
+            </dl>
+
+            {!projecaoPacotes.valorCobreCustoVariavel &&
+            (projecaoPacotes.custosFixos > 0 || form.valorPassagem > 0) ? (
+              <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300">
+                O valor do pacote não cobre o custo variável por passageiro.
+                Aumente o valor do pacote ou reduza a taxa variável para a
+                excursão conseguir se pagar.
+              </p>
+            ) : projecaoPacotes.vagasPagantes < 1 ? (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
+                Informe pelo menos uma vaga pagante para comparar com o mínimo
+                de pacotes.
+              </p>
+            ) : projecaoPacotes.excedeVagas ? (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
+                O mínimo de {projecaoPacotes.minimoPacotes} pacotes ultrapassa
+                as {projecaoPacotes.vagasPagantes} vaga(s) disponíveis. Ajuste
+                o valor do pacote, os custos ou as vagas para fechar a conta.
+              </p>
+            ) : form.valorPassagem <= 0 && projecaoPacotes.custosFixos <= 0 ? (
+              <p className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs leading-5 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                Informe o valor do pacote e os custos orçados para calcular o
+                mínimo de pacotes vendidos.
+              </p>
+            ) : (
+              <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300">
+                Vendendo {projecaoPacotes.minimoPacotes} de{" "}
+                {projecaoPacotes.vagasPagantes} vaga(s), os custos são cobertos.
+                O lucro projetado na lotação é{" "}
+                {formatCurrency(projecaoPacotes.lucroProjetadoNaLotacao)}.
+              </p>
+            )}
           </div>
         </section>
 

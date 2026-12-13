@@ -133,6 +133,13 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
           Math.round((resumo.vagasOcupadas / resumo.vagasPagantes) * 100),
         )
       : 0;
+  const minimoPacotes = excursao.minimoPacotes ?? resumo.pontoEquilibrio;
+  const minimoExcedeVagas =
+    minimoPacotes !== null && minimoPacotes > excursao.vagasPagantes;
+  const pacotesFaltantes =
+    minimoPacotes === null
+      ? null
+      : Math.max(0, minimoPacotes - resumo.totalPagantes);
 
   return (
     <div className="space-y-6">
@@ -272,14 +279,24 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
           />
           <StatCard
             icon={Target}
-            label="Ponto de equilíbrio"
+            label="Mínimo de pacotes"
             value={
-              resumo.pontoEquilibrio === null
-                ? "—"
-                : `${resumo.pontoEquilibrio} pagantes`
+              minimoPacotes === null ? "—" : `${minimoPacotes} pacotes`
             }
-            hint={`Custos fixos: ${formatCurrency(resumo.custosFixos)}`}
-            tone="sky"
+            hint={
+              minimoPacotes === null
+                ? "O valor do pacote não cobre o custo variável"
+                : minimoExcedeVagas
+                  ? `Excede as ${excursao.vagasPagantes} vagas · fixos ${formatCurrency(resumo.custosFixos)}`
+                  : `${resumo.totalPagantes} vendido(s) · faltam ${pacotesFaltantes ?? 0}`
+            }
+            tone={
+              minimoPacotes === null || minimoExcedeVagas
+                ? "rose"
+                : resumo.totalPagantes >= minimoPacotes
+                  ? "emerald"
+                  : "sky"
+            }
           />
           <StatCard
             icon={TrendingUp}

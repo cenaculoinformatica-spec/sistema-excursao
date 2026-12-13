@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 
 import { getDb } from "@/lib/firebase";
+import { calcularProjecaoPacotes } from "@/lib/financeiro";
 import {
   type CustosExcursao,
   type Excursao,
@@ -190,6 +191,25 @@ function toExcursao(snapshot: {
   const titulo = str(raw.titulo) || str(raw.nome) || "Excursão sem título";
   const dataRetornoRaw = raw.dataRetorno ?? raw.dataVolta;
   const statusRaw = str(raw.status);
+  const vagasPagantes = Math.max(0, num(raw.vagasPagantes, 0));
+  const valorPassagem = num(
+    raw.valorPassagem,
+    num(raw.valorPadraoPagante, 0),
+  );
+  const custos = normalizeCustos(raw.custos);
+  const minimoCalculado = calcularProjecaoPacotes({
+    valorPacote: valorPassagem,
+    vagasPagantes,
+    custos,
+  }).minimoPacotes;
+  // Documentos antigos não têm o campo: recalcula na leitura. Quando existe
+  // (inclusive `null`, que representa margem insuficiente), preserva o valor.
+  const minimoPacotes = Object.prototype.hasOwnProperty.call(
+    raw,
+    "minimoPacotes",
+  )
+    ? nullableNum(raw.minimoPacotes)
+    : minimoCalculado;
 
   return {
     id: snapshot.id,
@@ -204,14 +224,12 @@ function toExcursao(snapshot: {
         : null,
     horarioSaida: str(raw.horarioSaida) || undefined,
     horarioRetorno: str(raw.horarioRetorno) || undefined,
-    vagasPagantes: Math.max(0, num(raw.vagasPagantes, 0)),
-    valorPassagem: num(
-      raw.valorPassagem,
-      num(raw.valorPadraoPagante, 0),
-    ),
+    vagasPagantes,
+    valorPassagem,
     idadeLimiteColo: Math.max(0, num(raw.idadeLimiteColo, 5)),
     status: normalizeStatus(statusRaw),
-    custos: normalizeCustos(raw.custos),
+    custos,
+    minimoPacotes,
     pontosEmbarque: normalizePontos(raw.pontosEmbarque),
     quartos: normalizeQuartos(raw.quartos),
     observacoes: str(raw.observacoes),
@@ -1059,21 +1077,16 @@ export function calcularResumoFinanceiro(
   );
 
   const custos = excursao.custos;
-  const custosFixos = roundCurrency(
-    custos.frete + custos.guia + custos.hospedagem + custos.extras,
-  );
+  const projecao = calcularProjecaoPacotes({
+    valorPacote: excursao.valorPassagem,
+    vagasPagantes: excursao.vagasPagantes,
+    custos,
+  });
+  const custosFixos = projecao.custosFixos;
   const custosVariaveisTotais = roundCurrency(
     custos.taxasVariaveisPorPassageiro * totalPassageiros,
   );
-
-  const margemPorPagante =
-    excursao.valorPassagem - custos.taxasVariaveisPorPassageiro;
-  const pontoEquilibrio =
-    custosFixos <= 0
-      ? 0
-      : margemPorPagante > 0
-        ? Math.ceil(custosFixos / margemPorPagante)
-        : null;
+  const pontoEquilibrio = projecao.minimoPacotes;
 
   return {
     totalPassageiros,
@@ -1424,6 +1437,14 @@ export async function seedExcursaoTeste(
     ? "Serra Gaúcha — Natal Luz"
     : "Vale dos Vinhedos — Bate e Volta";
 
+  const custosSeed: CustosExcursao = {
+    frete: 3200,
+    guia: 500,
+    hospedagem: 1800,
+    taxasVariaveisPorPassageiro: 30,
+    extras: 300,
+  };
+
   const excursaoInput: ExcursaoInput = {
     titulo,
     destino: pernoite ? "Gramado e Canela - RS" : "Bento Gonçalves - RS",
@@ -1437,13 +1458,12 @@ export async function seedExcursaoTeste(
     valorPassagem: 890,
     idadeLimiteColo: 6,
     status: "aberta",
-    custos: {
-      frete: 3200,
-      guia: 500,
-      hospedagem: 1800,
-      taxasVariaveisPorPassageiro: 30,
-      extras: 300,
-    },
+    custos: custosSeed,
+    minimoPacotes: calcularProjecaoPacotes({
+      valorPacote: 890,
+      vagasPagantes: 16,
+      custos: custosSeed,
+    }).minimoPacotes,
     pontosEmbarque: PONTOS_EMBARQUE,
     quartos: pernoite ? QUARTOS : [],
     observacoes: pernoite

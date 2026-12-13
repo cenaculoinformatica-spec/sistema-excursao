@@ -318,6 +318,11 @@ export function AdminDashboard() {
                   )
                 : 0;
             const lucroPositivo = resumo.lucroLiquidoProjetado >= 0;
+            const minimoPacotes =
+              excursao.minimoPacotes ?? resumo.pontoEquilibrio;
+            const minimoExcedeVagas =
+              minimoPacotes !== null &&
+              minimoPacotes > excursao.vagasPagantes;
 
             return (
               <article
@@ -390,13 +395,25 @@ export function AdminDashboard() {
                   </div>
                   <div className="rounded-xl border border-slate-100 p-3 dark:border-white/10">
                     <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                      <Target className="size-3.5 text-sky-500" />
-                      Equilíbrio
+                      <Target
+                        className={`size-3.5 ${
+                          minimoPacotes === null || minimoExcedeVagas
+                            ? "text-rose-500"
+                            : "text-sky-500"
+                        }`}
+                      />
+                      Mín. pacotes
                     </dt>
-                    <dd className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                      {resumo.pontoEquilibrio === null
+                    <dd
+                      className={`mt-1 text-sm font-semibold ${
+                        minimoPacotes === null || minimoExcedeVagas
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-slate-900 dark:text-white"
+                      }`}
+                    >
+                      {minimoPacotes === null
                         ? "—"
-                        : `${resumo.pontoEquilibrio} pax`}
+                        : `${minimoPacotes}/${excursao.vagasPagantes}`}
                     </dd>
                   </div>
                   <div className="rounded-xl border border-slate-100 p-3 dark:border-white/10">
@@ -477,8 +494,9 @@ export function AdminDashboard() {
 
       <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-400 dark:text-slate-500">
         <Wallet className="size-3.5" />
-        Receita líquida = valor pago - taxa de cartão. Ponto de equilíbrio =
-        custos fixos ÷ (valor da passagem - taxa variável por passageiro).
+        Receita líquida = valor pago - taxa de cartão. Mínimo de pacotes =
+        arredondamento para cima de custos fixos ÷ (valor do pacote - custo
+        variável por passageiro).
       </p>
 
       {modal ? (

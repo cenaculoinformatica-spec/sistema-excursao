@@ -105,6 +105,12 @@ export interface Excursao {
   idadeLimiteColo: number;
   status: StatusExcursao;
   custos: CustosExcursao;
+  /**
+   * Quantidade mínima de pacotes vendidos para cobrir os custos fixos,
+   * calculada no cadastro/edição. `null` quando o valor do pacote não cobre
+   * o custo variável por passageiro. Opcional para documentos antigos.
+   */
+  minimoPacotes?: number | null;
   pontosEmbarque: PontoEmbarque[];
   /** Vazio em excursões de bate e volta. */
   quartos: Quarto[];

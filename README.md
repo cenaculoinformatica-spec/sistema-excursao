@@ -34,6 +34,10 @@ validação do domínio.
 - Resumo financeiro calculado em tempo real: valor bruto, taxas, valor pago,
   receita líquida (`valorPago - taxaCartao`), saldo a receber, custos fixos e
   variáveis, ponto de equilíbrio e lucro líquido projetado.
+- **Mínimo de pacotes** calculado no formulário conforme valor do pacote,
+  vagas e custos, com `Math.ceil`, alerta quando o valor não cobre o custo
+  variável e comparação com as vagas disponíveis. O valor é salvo na excursão
+  e aparece no painel e no detalhe.
 - **Mapa de poltronas** e **ocupação dos quartos** com atribuição rápida.
 - **Lista oficial** para impressão, ordenada por ponto de embarque (motorista)
   ou alfabeticamente (ANTT/seguro), incluindo passageiros de colo.
