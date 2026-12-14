@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Check, CircleCheck, Landmark, LoaderCircle, Save, Wallet, X } from "lucide-react";
 
 import {
@@ -78,9 +79,11 @@ function Toggle({
  * de pagamento gravadas em `organizadores/{uid}.configPagamento`. Inclui
  * pré-visualização de como o passageiro verá as instruções na reserva.
  *
- * Estrutura: overlay fixo centralizado, cartão com altura limitada (90vh),
- * cabeçalho visível, corpo rolável e rodapé fixo com Cancelar/Salvar sempre
- * acessíveis, sem cortar no topo nem embaixo.
+ * Renderiza fora da hierarquia do painel (`createPortal(..., document.body)`)
+ * para evitar conflitos de `overflow`, `transform`, `z-index` ou containers
+ * pais. Estrutura: overlay travado centralizado, cartão com altura limitada
+ * (88vh), cabeçalho visível, corpo rolável e rodapé fixo com Cancelar/Salvar
+ * sempre acessíveis, sem cortar no topo nem embaixo.
  */
 export function ConfigPagamentoModal({
   organizador,
@@ -91,12 +94,20 @@ export function ConfigPagamentoModal({
   onClose: () => void;
   onSalvo?: (config: ConfigPagamento) => void;
 }) {
+  const [mounted, setMounted] = useState(false);
   const [form, setForm] = useState<ConfigPagamento>(
     organizador.configPagamento ?? configPagamentoVazio(),
   );
   const [salvando, setSalvando] = useState(false);
   const [salvo, setSalvo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+    return () => {
+      setMounted(false);
+    };
+  }, []);
 
   useEffect(() => {
     if (!salvo) {
@@ -106,8 +117,11 @@ export function ConfigPagamentoModal({
     return () => window.clearTimeout(timer);
   }, [salvo, onClose]);
 
-  // Fecha com ESC e impede scroll do body enquanto aberto.
+  // Fecha com ESC e trava o scroll do body enquanto o modal está aberto.
   useEffect(() => {
+    if (!mounted) {
+      return;
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -120,7 +134,7 @@ export function ConfigPagamentoModal({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [mounted, onClose]);
 
   function atualizar(campo: keyof ConfigPagamento, valor: unknown) {
     setForm((atual) => ({ ...atual, [campo]: valor }));
@@ -164,9 +178,13 @@ export function ConfigPagamentoModal({
     }
   }
 
-  return (
+  if (!mounted) {
+    return null;
+  }
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[1px] overflow-y-auto sm:p-6"
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-black/65 p-4 sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -177,7 +195,7 @@ export function ConfigPagamentoModal({
         role="dialog"
         aria-modal="true"
         aria-label="Formas de pagamento"
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900"
+        className="w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900"
       >
         {/* Cabeçalho (sempre visível) */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5 shrink-0 dark:border-white/10">
@@ -201,7 +219,7 @@ export function ConfigPagamentoModal({
         </div>
 
         {/* Corpo rolável */}
-        <div className="overflow-y-auto flex-1 px-6 py-5">
+        <div className="overflow-y-auto flex-1 min-h-0 px-6 py-5">
           <form onSubmit={handleSubmit} className="space-y-6">
             {erro ? (
               <div
@@ -430,6 +448,7 @@ export function ConfigPagamentoModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
