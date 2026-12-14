@@ -117,8 +117,11 @@ export function useReservaPublica(slug: string): ReservaPublicaData {
       unsubscribe = subscribeExcursoes(
         (lista) => {
           if (!ativo) return;
+          // Só excursões com organizadorId válido (não órfãs) são reserváveis.
           const encontrada =
-            lista.find((item) => item.slug === slug) ?? null;
+            lista.find(
+              (item) => item.slug === slug && item.organizadorId.length > 0,
+            ) ?? null;
 
           setExcursao(encontrada);
           setNaoEncontrada(!encontrada);

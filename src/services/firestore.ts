@@ -1220,8 +1220,18 @@ export async function registrarPreCadastro(
     throw new Error("Informe ao menos um passageiro para continuar.");
   }
 
+  // O organizadorId vem SEMPRE da excursão carregada e precisa ser uma
+  // string não vazia: o pré-cadastro público (anônimo) só pode gravar em
+  // passageiros/reservas vinculados a uma excursão de um organizador válido
+  // (as regras do Firestore exigem exatamente isso no create/update público).
+  const organizadorId = excursao.organizadorId.trim();
+  if (!organizadorId) {
+    throw new Error(
+      "Esta excursão não está vinculada a um organizador válido. Avise a organização.",
+    );
+  }
+
   const db = getDb();
-  const organizadorId = excursao.organizadorId;
   const [existentes, reservasAtuais] = await Promise.all([
     listPassageiros(excursao.id, organizadorId),
     listReservas(excursao.id, organizadorId),
