@@ -23,6 +23,11 @@ import {
 import { getDb } from "@/lib/firebase";
 import { calcularProjecaoPacotes } from "@/lib/financeiro";
 import {
+  normalizarTipoChavePix,
+  sanitizarConfigPagamento,
+} from "@/lib/pagamento";
+import {
+  type ConfigPagamento,
   type CustosExcursao,
   type Excursao,
   type ExcursaoCompleta,
@@ -423,6 +428,23 @@ async function deleteDocuments(
   }
 }
 
+/**
+ * Isolamento estrito multi-tenant: quando `organizadorId` é informado como
+ * string (mesmo vazia), ele é tratado como filtro obrigatório — uma string
+ * vazia nunca casa com nenhum registro (bloqueia documentos órfãos sem dono).
+ * `undefined`/`null` significam "sem filtro de tenant" (leitura pública).
+ */
+function tenantInformado(
+  organizadorId?: string | null,
+): organizadorId is string {
+  return organizadorId !== undefined && organizadorId !== null;
+}
+
+/** True quando o filtro de tenant é válido (informado e não vazio). */
+function tenantValido(organizadorId?: string | null): boolean {
+  return !tenantInformado(organizadorId) || organizadorId.length > 0;
+}
+
 async function getPassageirosSnapshots(
   excursaoId: string | null,
   organizadorId?: string | null,
@@ -432,6 +454,8 @@ async function getPassageirosSnapshots(
   if (excursaoId) {
     filtros.push(where("excursaoId", "==", excursaoId));
   }
+  // Chamadores internos só repassam tenant já validado; a trava pública
+  // (string vazia => lista vazia) fica em listPassageiros/deleteExcursaoCompleta.
   if (organizadorId) {
     filtros.push(where("organizadorId", "==", organizadorId));
   }
@@ -463,11 +487,55 @@ async function getReservasSnapshots(
 /*                               Organizadores                                 */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Normaliza `configPagamento` lido do Firestore. Documentos antigos não têm o
+ * campo (retorna `undefined`); campos opcionais só entram no objeto quando
+ * preenchidos, sem chaves `undefined`.
+ */
+function normalizeConfigPagamento(
+  value: unknown,
+): ConfigPagamento | undefined {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  const raw = value as Record<string, unknown>;
+  const config: ConfigPagamento = {
+    pixAtivo: raw.pixAtivo === true,
+    linkPagamentoAtivo: raw.linkPagamentoAtivo === true,
+    dinheiroEmbarqueAtivo: raw.dinheiroEmbarqueAtivo === true,
+  };
+
+  const pixTipoChave = normalizarTipoChavePix(raw.pixTipoChave);
+  if (pixTipoChave) {
+    config.pixTipoChave = pixTipoChave;
+  }
+
+  if (str(raw.pixChave).trim()) config.pixChave = str(raw.pixChave).trim();
+  if (str(raw.pixTitular).trim()) config.pixTitular = str(raw.pixTitular).trim();
+  if (str(raw.pixBanco).trim()) config.pixBanco = str(raw.pixBanco).trim();
+  if (str(raw.linkPagamentoUrl).trim()) {
+    config.linkPagamentoUrl = str(raw.linkPagamentoUrl).trim();
+  }
+  if (str(raw.linkPagamentoDescricao).trim()) {
+    config.linkPagamentoDescricao = str(raw.linkPagamentoDescricao).trim();
+  }
+  if (str(raw.condicoesTexto).trim()) {
+    config.condicoesTexto = str(raw.condicoesTexto).trim();
+  }
+  if (str(raw.whatsappComprovante).trim()) {
+    config.whatsappComprovante = str(raw.whatsappComprovante).trim();
+  }
+
+  return config;
+}
+
 function toOrganizador(snapshot: {
   id: string;
   data: () => DocumentData;
 }): Organizacao {
   const raw = snapshot.data();
+  const configPagamento = normalizeConfigPagamento(raw.configPagamento);
 
   return {
     uid: snapshot.id,
@@ -476,6 +544,7 @@ function toOrganizador(snapshot: {
     fotoUrl: str(raw.fotoUrl),
     nomeAgencia: str(raw.nomeAgencia) || str(raw.nome) || "Rota Certa",
     slug: str(raw.slug) || snapshot.id,
+    ...(configPagamento ? { configPagamento } : {}),
     criadoEm: (raw.criadoEm as Timestamp | null | undefined) ?? null,
     atualizadoEm: (raw.atualizadoEm as Timestamp | null | undefined) ?? null,
   };
@@ -588,15 +657,29 @@ export function subscribeOrganizador(
   );
 }
 
-/** Atualiza o perfil do organizador logado (ex.: nome da agência). */
+/**
+ * Atualiza o perfil do organizador logado (ex.: nome da agência ou as formas
+ * de pagamento). O objeto `configPagamento` é sanitizado antes da escrita para
+ * nunca gravar chaves `undefined` (compatível com `ignoreUndefinedProperties`).
+ */
 export async function updateOrganizador(
   uid: string,
-  changes: Partial<Pick<Organizacao, "nomeAgencia" | "nome" | "fotoUrl">>,
+  changes: Partial<
+    Pick<Organizacao, "nomeAgencia" | "nome" | "fotoUrl" | "configPagamento">
+  >,
 ): Promise<void> {
-  await updateDoc(doc(getDb(), COLLECTIONS.organizadores, uid), {
-    ...changes,
+  const dados: Record<string, unknown> = {
     atualizadoEm: serverTimestamp(),
-  });
+  };
+
+  if (changes.nomeAgencia !== undefined) dados.nomeAgencia = changes.nomeAgencia;
+  if (changes.nome !== undefined) dados.nome = changes.nome;
+  if (changes.fotoUrl !== undefined) dados.fotoUrl = changes.fotoUrl;
+  if (changes.configPagamento !== undefined) {
+    dados.configPagamento = sanitizarConfigPagamento(changes.configPagamento);
+  }
+
+  await updateDoc(doc(getDb(), COLLECTIONS.organizadores, uid), dados);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -624,7 +707,8 @@ export async function createExcursao(
 
 /**
  * Leitura de excursão. Quando `organizadorId` é informado (área administrativa),
- * devolve `null` se a excursão pertencer a outro organizador.
+ * aplica isolamento estrito: devolve `null` se a excursão pertencer a outro
+ * organizador ou se o tenant informado for uma string vazia (documento órfão).
  */
 export async function getExcursao(
   excursaoId: string,
@@ -639,8 +723,10 @@ export async function getExcursao(
   }
 
   const excursao = toExcursao(snapshot);
-  if (organizadorId && excursao.organizadorId !== organizadorId) {
-    return null;
+  if (tenantInformado(organizadorId)) {
+    if (!organizadorId || excursao.organizadorId !== organizadorId) {
+      return null;
+    }
   }
 
   return excursao;
@@ -648,13 +734,18 @@ export async function getExcursao(
 
 /**
  * Lista excursões. Quando `organizadorId` é informado, filtra apenas as
- * excursões daquele organizador (isolamento multi-tenant); sem ele, lê todas
- * (catálogo público geral).
+ * excursões daquele organizador (isolamento estrito multi-tenant); se for
+ * string vazia, retorna lista vazia (documentos órfãos nunca são listados
+ * para um tenant). Sem organizadorId, lê todas (uso público interno).
  */
 export async function listExcursoes(
   options: { limite?: number; tipoViagem?: TipoViagem } = {},
   organizadorId?: string | null,
 ): Promise<Excursao[]> {
+  if (!tenantValido(organizadorId)) {
+    return [];
+  }
+
   const { limite = 50, tipoViagem } = options;
   const collectionRef = collection(getDb(), COLLECTIONS.excursoes);
 
@@ -673,13 +764,18 @@ export async function listExcursoes(
 
   return snapshot.docs
     .map(toExcursao)
+    // Defesa em profundidade: mesmo sem filtro no servidor, órfãos nunca entram.
+    .filter((excursao) => !tenantInformado(organizadorId) || (excursao.organizadorId === organizadorId && excursao.organizadorId.length > 0))
     .sort(
       (a, b) => timestampMillis(b.createdAt) - timestampMillis(a.createdAt),
     )
     .slice(0, limite);
 }
 
-/** Busca pública de uma excursão pelo slug usado em /reserva/[slug]. */
+/**
+ * Busca pública de uma excursão pelo slug usado em /reserva/[slug].
+ * Documentos órfãos (sem `organizadorId` válido) não são retornados.
+ */
 export async function getExcursaoBySlug(
   slug: string,
 ): Promise<Excursao | null> {
@@ -695,15 +791,24 @@ export async function getExcursaoBySlug(
     ),
   );
 
-  if (!snapshot.empty) {
-    return toExcursao(snapshot.docs[0]);
+  const encontrada = snapshot.empty
+    ? null
+    : snapshot.docs
+        .map(toExcursao)
+        .find((excursao) => excursao.organizadorId.length > 0) ?? null;
+
+  if (encontrada) {
+    return encontrada;
   }
 
   // Fallback para documentos antigos que ainda não tinham o campo slug.
   const todas = await listExcursoes({ limite: 100 });
   return (
-    todas.find((excursao) => excursao.slug.toLowerCase() === normalizado) ??
-    null
+    todas.find(
+      (excursao) =>
+        excursao.slug.toLowerCase() === normalizado &&
+        excursao.organizadorId.length > 0,
+    ) ?? null
   );
 }
 
@@ -717,12 +822,35 @@ export async function updateExcursao(
   });
 }
 
-/** Remove a excursão e todos os passageiros/reservas vinculados. */
-export async function deleteExcursao(excursaoId: string): Promise<void> {
+/**
+ * Remove a excursão e todos os passageiros/reservas vinculados, em lote
+ * (`writeBatch` em chunks de 400 operações).
+ *
+ * Isolamento estrito: exige `organizadorId` não vazio e só prossegue se a
+ * excursão existir e pertencer a esse organizador (`getExcursao` com tenant).
+ * As coleções vinculadas são lidas com filtro duplo `excursaoId + organizadorId`,
+ * garantindo que nada de outro tenant seja apagado por engano.
+ */
+export async function deleteExcursaoCompleta(
+  excursaoId: string,
+  organizadorId: string,
+): Promise<void> {
+  if (!organizadorId || !organizadorId.trim()) {
+    throw new Error("Organizador não identificado para a exclusão.");
+  }
+
   const db = getDb();
+  const excursao = await getExcursao(excursaoId, organizadorId);
+
+  if (!excursao) {
+    throw new Error(
+      "Excursão não encontrada ou não pertence a este organizador.",
+    );
+  }
+
   const [passageiros, reservas] = await Promise.all([
-    getPassageirosSnapshots(excursaoId),
-    getReservasSnapshots(excursaoId),
+    getPassageirosSnapshots(excursaoId, organizadorId),
+    getReservasSnapshots(excursaoId, organizadorId),
   ]);
 
   await deleteDocuments(db, [
@@ -802,6 +930,11 @@ export async function listPassageiros(
   excursaoId: string | null,
   organizadorId?: string | null,
 ): Promise<Passageiro[]> {
+  // Tenant estrito: string vazia não retorna nenhum registro.
+  if (!tenantValido(organizadorId)) {
+    return [];
+  }
+
   const snapshot = await getPassageirosSnapshots(excursaoId, organizadorId);
 
   return snapshot.docs
@@ -919,6 +1052,11 @@ export async function listReservas(
   excursaoId: string | null,
   organizadorId?: string | null,
 ): Promise<Reserva[]> {
+  // Tenant estrito: string vazia não retorna nenhum registro.
+  if (!tenantValido(organizadorId)) {
+    return [];
+  }
+
   const snapshot = await getReservasSnapshots(excursaoId, organizadorId);
 
   return snapshot.docs
@@ -1326,6 +1464,13 @@ export function subscribeExcursoes(
   onError?: (error: Error) => void,
   organizadorId?: string | null,
 ): Unsubscribe {
+  // Tenant estrito: string vazia => nenhum registro é válido; emite lista
+  // vazia sem consultar (evita vazar dados de outros organizadores/órfãos).
+  if (!tenantValido(organizadorId)) {
+    onData([]);
+    return () => {};
+  }
+
   const collectionRef = collection(getDb(), COLLECTIONS.excursoes);
   const listQuery = organizadorId
     ? query(collectionRef, where("organizadorId", "==", organizadorId))
@@ -1352,15 +1497,23 @@ export function subscribeExcursao(
   onError?: (error: Error) => void,
   organizadorId?: string | null,
 ): Unsubscribe {
+  // Tenant estrito: string vazia => trata como "não encontrada" sem ler.
+  if (tenantInformado(organizadorId) && !organizadorId) {
+    onData(null);
+    return () => {};
+  }
+
   return onSnapshot(
     doc(getDb(), COLLECTIONS.excursoes, excursaoId),
     (snapshot) => {
       const excursao = snapshot.exists() ? toExcursao(snapshot) : null;
-      // Isolamento: na área administrativa, excursão de outro tenant é
-      // tratada como "não encontrada".
-      if (excursao && organizadorId && excursao.organizadorId !== organizadorId) {
-        onData(null);
-        return;
+      // Isolamento estrito: na área administrativa, excursão de outro tenant
+      // (ou órfã, sem organizadorId) é tratada como "não encontrada".
+      if (tenantInformado(organizadorId)) {
+        if (!excursao || excursao.organizadorId !== organizadorId) {
+          onData(null);
+          return;
+        }
       }
       onData(excursao);
     },
@@ -1374,6 +1527,12 @@ export function subscribePassageiros(
   onError?: (error: Error) => void,
   organizadorId?: string | null,
 ): Unsubscribe {
+  // Tenant estrito: string vazia => lista vazia, sem consultar.
+  if (!tenantValido(organizadorId)) {
+    onData([]);
+    return () => {};
+  }
+
   const collectionRef = collection(getDb(), COLLECTIONS.passageiros);
   const filtros: ReturnType<typeof where>[] = [];
   if (excursaoId) {
@@ -1404,6 +1563,12 @@ export function subscribeReservas(
   onError?: (error: Error) => void,
   organizadorId?: string | null,
 ): Unsubscribe {
+  // Tenant estrito: string vazia => lista vazia, sem consultar.
+  if (!tenantValido(organizadorId)) {
+    onData([]);
+    return () => {};
+  }
+
   const collectionRef = collection(getDb(), COLLECTIONS.reservas);
   const filtros: ReturnType<typeof where>[] = [];
   if (excursaoId) {

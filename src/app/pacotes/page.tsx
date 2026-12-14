@@ -7,7 +7,7 @@ import { CatalogoPacotes } from "@/components/pacotes/catalogo-pacotes";
 export const metadata: Metadata = {
   title: "Catálogo de pacotes — Rota Certa",
   description:
-    "Confira as excursões disponíveis, com destinos, datas, valores e vagas atualizadas. Faça o pré-cadastro online.",
+    "Cada organizador publica um catálogo exclusivo no formato /pacotes/nome-da-agencia. Acesse pelo link enviado pelo organizador.",
 };
 
 export default function PacotesPage() {

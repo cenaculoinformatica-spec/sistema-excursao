@@ -40,6 +40,10 @@ import {
   Field,
   inputClass,
 } from "@/components/admin/ui";
+import {
+  CardPagamentoConfirmacao,
+  FormasPagamentoBloco,
+} from "@/components/pagamento/pagamento-publico";
 import { useReservaPublica } from "@/hooks/use-reserva-publica";
 import { calcularIdade, novoId } from "@/lib/admin";
 import { isFirebaseConfigured } from "@/lib/firebase";
@@ -58,6 +62,7 @@ import {
 import {
   TIPO_PASSAGEIRO_LABEL,
   TIPO_VIAGEM_LABEL,
+  type ConfigPagamento,
   type Excursao,
   type MidiaExcursao,
   type PontoEmbarque,
@@ -460,6 +465,7 @@ export function ReservaPublica({ slug }: { slug: string }) {
         ) : excursao && confirmacao ? (
           <ConfirmacaoView
             confirmacao={confirmacao}
+            configPagamento={organizador?.configPagamento ?? null}
             onNovaReserva={() => {
               setConfirmacao(null);
               setFormulario({
@@ -786,6 +792,10 @@ export function ReservaPublica({ slug }: { slug: string }) {
                       )}
                     </div>
 
+                    <FormasPagamentoBloco
+                      config={organizador?.configPagamento}
+                    />
+
                     <div className="border-t border-slate-100 pt-5 dark:border-white/10">
                       <button
                         type="submit"
@@ -1088,19 +1098,25 @@ function EsgotadoCard({ excursao }: { excursao: Excursao }) {
 
 function ConfirmacaoView({
   confirmacao,
+  configPagamento,
   onNovaReserva,
 }: {
   confirmacao: ConfirmacaoReserva;
+  configPagamento: ConfigPagamento | null;
   onNovaReserva: () => void;
 }) {
-  const whatsappUrl = buildWhatsAppOrganizadorUrl({
-    excursao: confirmacao.excursao,
-    passageiros: confirmacao.passageiros,
-    ponto: confirmacao.ponto,
-  });
+  const whatsappUrl = buildWhatsAppOrganizadorUrl(
+    {
+      excursao: confirmacao.excursao,
+      passageiros: confirmacao.passageiros,
+      ponto: confirmacao.ponto,
+    },
+    configPagamento?.whatsappComprovante,
+  );
   const totalColo = confirmacao.passageiros.filter(
     (passageiro) => passageiro.tipoPassageiro === "colo",
   ).length;
+  const passageiroPrincipal = confirmacao.passageiros[0]?.nome ?? "";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -1210,6 +1226,13 @@ function ConfirmacaoView({
             </ul>
           </div>
         </div>
+
+        <CardPagamentoConfirmacao
+          config={configPagamento}
+          excursao={confirmacao.excursao}
+          nomePassageiro={passageiroPrincipal}
+          valorTotal={confirmacao.valorTotal}
+        />
 
         <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
           <h3 className="flex items-center justify-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">

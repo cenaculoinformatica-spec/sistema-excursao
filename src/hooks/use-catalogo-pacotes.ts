@@ -7,7 +7,6 @@ import {
   contarPagantesPorExcursao,
   getOrganizadorBySlug,
   listExcursoes,
-  listOrganizadores,
   mensagemErroConsulta,
   mensagemTimeoutConsulta,
   subscribeExcursoes,
@@ -79,9 +78,10 @@ function toPacotePublico(
 /**
  * Lista as excursões publicadas (abertas ou lotadas) para o catálogo público.
  *
- * - `/pacotes` (sem slug): visão geral de todos os organizadores, com o nome
- *   da agência em cada pacote.
- * - `/pacotes/[organizadorSlug]`: apenas as excursões daquele organizador.
+ * - `/pacotes` (sem slug): **não lista nada** — o catálogo geral não existe
+ *   mais; a tela orienta o visitante a usar o link enviado pelo organizador.
+ * - `/pacotes/[organizadorSlug]`: apenas as excursões daquele organizador
+ *   (`organizadorId == organizador.uid`, nunca órfãs).
  *
  * Usa snapshot + leitura direta com timeout, como as demais telas, para não
  * ficar presa em redes móveis. As vagas usam contagem agregada: nenhum dado
@@ -92,9 +92,6 @@ export function useCatalogoPacotes(
 ): CatalogoPacotesData {
   const [excursoes, setExcursoes] = useState<Excursao[]>([]);
   const [organizador, setOrganizador] = useState<Organizacao | null>(null);
-  const [nomesOrganizadores, setNomesOrganizadores] = useState<
-    Map<string, string>
-  >(new Map());
   const [pagantes, setPagantes] = useState<Map<string, number>>(new Map());
   const [vagasIds, setVagasIds] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -102,6 +99,16 @@ export function useCatalogoPacotes(
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
+      setCarregando(false);
+      return;
+    }
+
+    // Sem slug (/pacotes geral): isolamento estrito — não carregamos excursões
+    // de nenhum organizador; a listagem pública vive só em /pacotes/[slug].
+    if (!organizadorSlug) {
+      setOrganizador(null);
+      setExcursoes([]);
+      setErro(null);
       setCarregando(false);
       return;
     }
@@ -138,61 +145,52 @@ export function useCatalogoPacotes(
       setCarregando(false);
     }, TIMEOUT_CONSULTA_MS);
 
-    const iniciarListagem = (organizadorId: string | null) => {
-      try {
-        unsubscribeExcursoes = subscribeExcursoes(
-          (lista) => {
-            if (!ativo) return;
-            setExcursoes(lista);
-            concluir();
-          },
-          falhar,
-          organizadorId,
-        );
-      } catch (error) {
-        falhar(error);
-      }
+    // Catálogo exclusivo de um organizador: /pacotes/[organizadorSlug].
+    // Se o slug não existir, não lista nada (evita vazar outros tenants).
+    void getOrganizadorBySlug(organizadorSlug)
+      .then((dados) => {
+        if (!ativo) return;
+        setOrganizador(dados);
+        if (!dados) {
+          window.clearTimeout(timeoutId);
+          setExcursoes([]);
+          setCarregando(false);
+          return;
+        }
 
-      void listExcursoes({ limite: 100 }, organizadorId)
-        .then((lista) => {
-          if (!ativo) return;
-          setExcursoes(lista);
-          concluir();
-        })
-        .catch(falhar);
-    };
-
-    if (organizadorSlug) {
-      // Catálogo exclusivo de um organizador: /pacotes/[organizadorSlug].
-      // Se o slug não existir, não lista nada (evita vazar outros tenants).
-      void getOrganizadorBySlug(organizadorSlug)
-        .then((dados) => {
-          if (!ativo) return;
-          setOrganizador(dados);
-          if (dados) {
-            iniciarListagem(dados.uid);
-          } else {
-            window.clearTimeout(timeoutId);
-            setExcursoes([]);
-            setCarregando(false);
-          }
-        })
-        .catch(falhar);
-    } else {
-      // Visão geral: todos os organizadores, com mapa de nomes de agência.
-      setOrganizador(null);
-      void listOrganizadores()
-        .then((lista) => {
-          if (!ativo) return;
-          setNomesOrganizadores(
-            new Map(lista.map((item) => [item.uid, item.nomeAgencia])),
+        // Isolamento estrito também no cliente: só excursões com
+        // organizadorId válido e igual ao uid do dono do slug.
+        const uid = dados.uid;
+        const soDoDono = (lista: Excursao[]) =>
+          lista.filter(
+            (excursao) =>
+              excursao.organizadorId.length > 0 &&
+              excursao.organizadorId === uid,
           );
-        })
-        .catch(() => {
-          // Nome da agência é opcional no cartão; falha aqui não bloqueia.
-        });
-      iniciarListagem(null);
-    }
+
+        try {
+          unsubscribeExcursoes = subscribeExcursoes(
+            (lista) => {
+              if (!ativo) return;
+              setExcursoes(soDoDono(lista));
+              concluir();
+            },
+            falhar,
+            uid,
+          );
+        } catch (error) {
+          falhar(error);
+        }
+
+        void listExcursoes({ limite: 100 }, uid)
+          .then((lista) => {
+            if (!ativo) return;
+            setExcursoes(soDoDono(lista));
+            concluir();
+          })
+          .catch(falhar);
+      })
+      .catch(falhar);
 
     return () => {
       ativo = false;
@@ -255,12 +253,10 @@ export function useCatalogoPacotes(
           toPacotePublico(
             excursao,
             pagantes.get(excursao.id) ?? 0,
-            organizadorSlug
-              ? (organizador?.nomeAgencia ?? "")
-              : (nomesOrganizadores.get(excursao.organizadorId) ?? ""),
+            organizador?.nomeAgencia ?? "",
           ),
         ),
-    [excursoes, pagantes, organizadorSlug, organizador, nomesOrganizadores],
+    [excursoes, pagantes, organizador],
   );
 
   const vagasProntas = vagasIds === idsPublicos;

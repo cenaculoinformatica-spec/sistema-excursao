@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 
 import { nomePonto, nomeQuarto } from "@/lib/admin";
+import { CardPagamentoSaldo } from "@/components/pagamento/pagamento-publico";
+import { temPagamentoOnline } from "@/lib/pagamento";
 import { formatCurrency, formatDateRange } from "@/lib/format";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { codigoBilhete, linkCheckinTicket, linkPassagem } from "@/lib/passagem";
@@ -425,6 +427,13 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
               Saldo pendente:{" "}
               <strong className="font-black">{formatCurrency(saldo)}</strong>
             </p>
+          ) : null}
+
+          {saldo > 0 && temPagamentoOnline(organizador?.configPagamento) ? (
+            <CardPagamentoSaldo
+              config={organizador?.configPagamento}
+              saldo={saldo}
+            />
           ) : null}
 
           {/* Perfuração do bilhete */}

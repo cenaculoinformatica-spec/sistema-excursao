@@ -60,12 +60,17 @@ interface WhatsAppOrganizadorParams {
   ponto: Pick<PontoEmbarque, "nome" | "horario">;
 }
 
-/** Monta um link para o WhatsApp do organizador com uma mensagem livre. */
+/**
+ * Monta um link para o WhatsApp do organizador com uma mensagem livre.
+ * `telefoneOverride` (ex.: `configPagamento.whatsappComprovante`) tem
+ * precedência sobre a variável global `NEXT_PUBLIC_WHATSAPP_ORGANIZADOR`.
+ */
 export function buildWhatsAppOrganizadorComMensagem(
   mensagem: string,
+  telefoneOverride?: string | null,
 ): string | null {
   const organizador = apenasDigitos(
-    process.env.NEXT_PUBLIC_WHATSAPP_ORGANIZADOR ?? "",
+    telefoneOverride ?? process.env.NEXT_PUBLIC_WHATSAPP_ORGANIZADOR ?? "",
   );
 
   if (!organizador) {
@@ -81,11 +86,14 @@ export function buildWhatsAppOrganizadorComMensagem(
  * Abre uma conversa com o organizador já com a mensagem do pré-cadastro.
  * O passageiro usa esse link para anexar o comprovante do sinal.
  */
-export function buildWhatsAppOrganizadorUrl({
-  excursao,
-  passageiros,
-  ponto,
-}: WhatsAppOrganizadorParams): string | null {
+export function buildWhatsAppOrganizadorUrl(
+  {
+    excursao,
+    passageiros,
+    ponto,
+  }: WhatsAppOrganizadorParams,
+  telefoneOverride?: string | null,
+): string | null {
   const nomes = passageiros
     .map((passageiro) => {
       const tipo = TIPO_PASSAGEIRO_LABEL[passageiro.tipoPassageiro];
@@ -111,5 +119,5 @@ export function buildWhatsAppOrganizadorUrl({
     "Vou enviar o comprovante do sinal por aqui. Obrigado!",
   ].join("\n");
 
-  return buildWhatsAppOrganizadorComMensagem(mensagem);
+  return buildWhatsAppOrganizadorComMensagem(mensagem, telefoneOverride);
 }

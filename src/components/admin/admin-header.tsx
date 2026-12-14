@@ -13,13 +13,16 @@ import {
   LoaderCircle,
   LogOut,
   Pencil,
+  Wallet,
   X,
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
+import { ConfigPagamentoModal } from "@/components/admin/config-pagamento-modal";
 import { inputClass } from "@/components/admin/ui";
 import { copiarTexto } from "@/lib/share";
 import { updateOrganizador } from "@/services/firestore";
+import type { ConfigPagamento } from "@/types";
 
 /**
  * Cabeçalho da área administrativa: mostra a conta Google logada, permite
@@ -35,6 +38,11 @@ export function AdminHeader() {
   const [salvando, setSalvando] = useState(false);
   const [erroEdicao, setErroEdicao] = useState<string | null>(null);
   const [linkCopiado, setLinkCopiado] = useState(false);
+  const [modalPagamentoAberto, setModalPagamentoAberto] = useState(false);
+  // Config de pagamento salva nesta sessão (o contexto de auth só recarrega
+  // no próximo login, então mantemos a versão atualizada localmente).
+  const [configPagamentoSalva, setConfigPagamentoSalva] =
+    useState<ConfigPagamento | null>(null);
 
   useEffect(() => {
     if (organizador) {
@@ -198,6 +206,17 @@ export function AdminHeader() {
             </p>
           ) : null}
 
+          {/* Formas de pagamento do organizador (aparecem na reserva pública) */}
+          <button
+            type="button"
+            onClick={() => setModalPagamentoAberto(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+            title="Configurar Pix, link de pagamento, dinheiro no embarque e condições exibidos aos passageiros"
+          >
+            <Wallet className="size-3.5" />
+            Formas de Pagamento
+          </button>
+
           {/* Catálogo exclusivo deste organizador */}
           <button
             type="button"
@@ -241,6 +260,17 @@ export function AdminHeader() {
           </button>
         </div>
       </div>
+
+      {modalPagamentoAberto ? (
+        <ConfigPagamentoModal
+          organizador={{
+            ...organizador,
+            configPagamento: configPagamentoSalva ?? organizador.configPagamento,
+          }}
+          onClose={() => setModalPagamentoAberto(false)}
+          onSalvo={(config) => setConfigPagamentoSalva(config)}
+        />
+      ) : null}
     </header>
   );
 }

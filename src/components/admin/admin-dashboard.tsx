@@ -11,7 +11,6 @@ import {
   Check,
   CircleDollarSign,
   Copy,
-  LoaderCircle,
   MapPin,
   Pencil,
   Plus,
@@ -26,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { ExcursaoFormModal } from "@/components/admin/excursao-form-modal";
+import { ExcluirExcursaoModal } from "@/components/admin/excluir-excursao-modal";
 import {
   btnPrimary,
   btnSecondary,
@@ -36,10 +36,7 @@ import { useAdminDashboardData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
 import { compartilharLink, copiarTexto } from "@/lib/share";
-import {
-  calcularResumoFinanceiro,
-  deleteExcursao,
-} from "@/services/firestore";
+import { calcularResumoFinanceiro } from "@/services/firestore";
 import {
   STATUS_EXCURSAO,
   STATUS_EXCURSAO_LABEL,
@@ -70,7 +67,7 @@ export function AdminDashboard() {
   const [modal, setModal] = useState<{ excursao: Excursao | null } | null>(
     null,
   );
-  const [excluindoId, setExcluindoId] = useState<string | null>(null);
+  const [excluirModal, setExcluirModal] = useState<Excursao | null>(null);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [linkCopiado, setLinkCopiado] = useState(false);
 
@@ -175,27 +172,12 @@ export function AdminDashboard() {
     });
   }
 
-  async function handleExcluir(excursao: Excursao) {
-    const confirmado = window.confirm(
-      `Excluir a excursão "${excursao.titulo}"?\n\nTodos os passageiros e reservas vinculados também serão removidos. Esta ação não pode ser desfeita.`,
-    );
-    if (!confirmado) {
-      return;
-    }
-
+  // A exclusão acontece no ExcluirExcursaoModal (confirmação explícita com
+  // validação de tenant no serviço); aqui só abrimos o modal. Após excluir, a
+  // assinatura em tempo real remove o card da lista sozinho.
+  function handleExcluir(excursao: Excursao) {
     setErroAcao(null);
-    setExcluindoId(excursao.id);
-    try {
-      await deleteExcursao(excursao.id);
-    } catch (error) {
-      setErroAcao(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível excluir a excursão.",
-      );
-    } finally {
-      setExcluindoId(null);
-    }
+    setExcluirModal(excursao);
   }
 
   return (
@@ -551,17 +533,20 @@ export function AdminDashboard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleExcluir(excursao)}
-                    disabled={excluindoId === excursao.id}
-                    className="rounded-xl border border-rose-200 p-2.5 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-400/25 dark:hover:bg-rose-400/10"
+                    onClick={() => handleExcluir(excursao)}
+                    className={`rounded-xl border p-2.5 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      excursao.status === "concluida"
+                        ? "border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-400/40 dark:bg-rose-400/10 dark:text-rose-300"
+                        : "border-rose-200 text-rose-500 hover:text-rose-700 dark:border-rose-400/25 dark:hover:bg-rose-400/10"
+                    }`}
                     aria-label={`Excluir ${excursao.titulo}`}
-                    title="Excluir excursão"
+                    title={
+                      excursao.status === "concluida"
+                        ? "Excluir excursão finalizada (remove histórico)"
+                        : "Excluir excursão"
+                    }
                   >
-                    {excluindoId === excursao.id ? (
-                      <LoaderCircle className="size-4 animate-spin" />
-                    ) : (
-                      <Trash className="size-4" />
-                    )}
+                    <Trash className="size-4" />
                   </button>
                 </div>
               </article>
@@ -581,6 +566,18 @@ export function AdminDashboard() {
         <ExcursaoFormModal
           excursao={modal.excursao}
           onClose={() => setModal(null)}
+        />
+      ) : null}
+
+      {excluirModal ? (
+        <ExcluirExcursaoModal
+          excursao={excluirModal}
+          totalPassageiros={
+            passageirosPorExcursao.get(excluirModal.id)?.length ?? 0
+          }
+          totalReservas={reservasPorExcursao.get(excluirModal.id)?.length ?? 0}
+          onClose={() => setExcluirModal(null)}
+          onExcluida={() => setExcluirModal(null)}
         />
       ) : null}
 

@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Images,
   Info,
+  Link2,
   LoaderCircle,
   MapPin,
   Ticket,
@@ -79,7 +80,7 @@ export function CatalogoPacotes({
           <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
             {catalogoExclusivo
               ? `Confira as viagens publicadas por ${nomeAgencia}, com vagas abertas, datas, valores e detalhes. Escolha um pacote para fazer o pré-cadastro online.`
-              : "Confira as viagens publicadas pelas agências parceiras, com vagas abertas, datas, valores e detalhes. Escolha um pacote para fazer o pré-cadastro online."}
+              : "Cada agência publica seus pacotes em um catálogo exclusivo. Acesse pelo link enviado pelo organizador."}
           </p>
         </div>
 
@@ -88,6 +89,20 @@ export function CatalogoPacotes({
             icon={<Info className="size-8 text-amber-500" />}
             titulo="Catálogo indisponível"
             descricao="As excursões serão exibidas após configurar as variáveis NEXT_PUBLIC_FIREBASE_* em .env.local."
+          />
+        ) : !catalogoExclusivo ? (
+          // /pacotes (sem slug): isolamento estrito — não há catálogo global.
+          // Orientamos o visitante a usar o link exclusivo do organizador.
+          <EstadoCatalogo
+            icon={<Link2 className="size-8 text-orange-500" />}
+            titulo="Acesse pelo link enviado pelo organizador"
+            descricao="Por segurança, não existe uma listagem geral de excursões. Cada organizador publica seu próprio catálogo em um endereço exclusivo, no formato /pacotes/nome-da-agencia. Use o link que a organização enviou para você (WhatsApp, Instagram, e-mail ou site)."
+            acao={
+              <Link href="/" className={btnSecondary}>
+                <ArrowLeft className="size-4" />
+                Voltar ao site
+              </Link>
+            }
           />
         ) : carregando ? (
           <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-sm text-slate-500 dark:text-slate-400">
@@ -101,15 +116,15 @@ export function CatalogoPacotes({
             descricao={erro}
           />
         ) : pacotes.length === 0 ? (
-          catalogoExclusivo && !organizador ? (
+          !organizador ? (
             <EstadoCatalogo
               icon={<BusFront className="size-8 text-slate-400" />}
               titulo="Agência não encontrada"
-              descricao="O endereço do catálogo pode estar incorreto ou a agência ainda não foi cadastrada."
+              descricao="O endereço do catálogo pode estar incorreto ou a agência ainda não foi cadastrada. Confira o link recebido."
               acao={
-                <Link href="/pacotes" className={btnSecondary}>
+                <Link href="/" className={btnSecondary}>
                   <ArrowLeft className="size-4" />
-                  Ver todos os pacotes
+                  Voltar ao site
                 </Link>
               }
             />

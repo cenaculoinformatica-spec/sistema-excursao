@@ -32,6 +32,23 @@ export interface AdminDashboardData {
   erro: string | null;
 }
 
+/**
+ * Isolamento estrito no cliente: mesmo que a consulta retorne algo fora do
+ * tenant, só registros com `organizadorId === organizadorId` (não vazio) são
+ * exibidos no painel.
+ */
+function filtrarPorTenant<T extends { organizadorId: string }>(
+  lista: T[],
+  organizadorId: string | null | undefined,
+): T[] {
+  if (!organizadorId) {
+    return lista;
+  }
+  return lista.filter(
+    (item) => item.organizadorId.length > 0 && item.organizadorId === organizadorId,
+  );
+}
+
 export function useAdminDashboardData(
   organizadorId: string | null,
 ): AdminDashboardData {
@@ -42,7 +59,12 @@ export function useAdminDashboardData(
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
+    // Sem tenant válido (null/vazio) não carrega nada: nada de órfãos ou de
+    // outros organizadores entra no painel.
     if (!isFirebaseConfigured || !organizadorId) {
+      setExcursoes([]);
+      setPassageiros([]);
+      setReservas([]);
       setCarregando(false);
       return;
     }
@@ -88,7 +110,7 @@ export function useAdminDashboardData(
       unsubscribeExcursoes = subscribeExcursoes(
         (dados) => {
           if (!ativo) return;
-          setExcursoes(dados);
+          setExcursoes(filtrarPorTenant(dados, organizadorId));
           concluir();
         },
         falhar,
@@ -98,7 +120,7 @@ export function useAdminDashboardData(
         null,
         (dados) => {
           if (!ativo) return;
-          setPassageiros(dados);
+          setPassageiros(filtrarPorTenant(dados, organizadorId));
           concluir();
         },
         falhar,
@@ -108,7 +130,7 @@ export function useAdminDashboardData(
         null,
         (dados) => {
           if (!ativo) return;
-          setReservas(dados);
+          setReservas(filtrarPorTenant(dados, organizadorId));
           concluir();
         },
         falhar,
@@ -127,21 +149,21 @@ export function useAdminDashboardData(
       if (!ativo) return;
 
       if (excursoesResult.status === "fulfilled") {
-        setExcursoes(excursoesResult.value);
+        setExcursoes(filtrarPorTenant(excursoesResult.value, organizadorId));
         concluir();
       } else {
         falhar(excursoesResult.reason);
       }
 
       if (passageirosResult.status === "fulfilled") {
-        setPassageiros(passageirosResult.value);
+        setPassageiros(filtrarPorTenant(passageirosResult.value, organizadorId));
         concluir();
       } else {
         falhar(passageirosResult.reason);
       }
 
       if (reservasResult.status === "fulfilled") {
-        setReservas(reservasResult.value);
+        setReservas(filtrarPorTenant(reservasResult.value, organizadorId));
         concluir();
       } else {
         falhar(reservasResult.reason);
@@ -182,7 +204,12 @@ export function useExcursaoAdminData(
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
+    // Sem tenant válido (null/vazio) não carrega nada da excursão.
     if (!isFirebaseConfigured || !organizadorId) {
+      setExcursao(null);
+      setPassageiros([]);
+      setReservas([]);
+      setNaoEncontrada(false);
       setCarregando(false);
       return;
     }
@@ -192,6 +219,10 @@ export function useExcursaoAdminData(
     let recebeuAlgo = false;
     let excursaoRecebida = false;
     let ultimoErro: unknown = null;
+
+    // Trava extra no cliente: excursão só é exibida se pertencer ao tenant.
+    const excursaoDoTenant = (dados: Excursao | null): Excursao | null =>
+      dados && dados.organizadorId === organizadorId ? dados : null;
 
     const concluir = () => {
       if (!ativo) return;
@@ -238,9 +269,10 @@ export function useExcursaoAdminData(
         excursaoId,
         (dados) => {
           if (!ativo) return;
+          const seguro = excursaoDoTenant(dados);
           excursaoRecebida = true;
-          setExcursao(dados);
-          setNaoEncontrada(!dados);
+          setExcursao(seguro);
+          setNaoEncontrada(!seguro);
           concluir();
         },
         falharPrincipal,
@@ -250,7 +282,7 @@ export function useExcursaoAdminData(
         excursaoId,
         (dados) => {
           if (!ativo) return;
-          setPassageiros(dados);
+          setPassageiros(filtrarPorTenant(dados, organizadorId));
           concluir();
         },
         falharSecundario,
@@ -260,7 +292,7 @@ export function useExcursaoAdminData(
         excursaoId,
         (dados) => {
           if (!ativo) return;
-          setReservas(dados);
+          setReservas(filtrarPorTenant(dados, organizadorId));
           concluir();
         },
         falharSecundario,
@@ -280,23 +312,24 @@ export function useExcursaoAdminData(
       if (!ativo) return;
 
       if (excursaoResult.status === "fulfilled") {
+        const seguro = excursaoDoTenant(excursaoResult.value);
         excursaoRecebida = true;
-        setExcursao(excursaoResult.value);
-        setNaoEncontrada(!excursaoResult.value);
+        setExcursao(seguro);
+        setNaoEncontrada(!seguro);
         concluir();
       } else {
         falharPrincipal(excursaoResult.reason);
       }
 
       if (passageirosResult.status === "fulfilled") {
-        setPassageiros(passageirosResult.value);
+        setPassageiros(filtrarPorTenant(passageirosResult.value, organizadorId));
         concluir();
       } else {
         falharSecundario(passageirosResult.reason);
       }
 
       if (reservasResult.status === "fulfilled") {
-        setReservas(reservasResult.value);
+        setReservas(filtrarPorTenant(reservasResult.value, organizadorId));
         concluir();
       } else {
         falharSecundario(reservasResult.reason);

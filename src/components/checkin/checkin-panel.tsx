@@ -370,8 +370,9 @@ export function CheckinPanel({
         return;
       }
 
-      // Isolamento multi-tenant: o ticket só vale para o organizador logado.
-      if (organizador?.uid && reserva.organizadorId !== organizador.uid) {
+      // Isolamento estrito multi-tenant: o ticket só vale se houver um
+      // organizador logado (uid não vazio) e a reserva for dele.
+      if (!organizador?.uid || reserva.organizadorId !== organizador.uid) {
         setResultadoQr({
           tipo: "invalido",
           motivo: "Este ticket pertence a outro organizador.",
@@ -585,17 +586,19 @@ export function CheckinPanel({
     );
   }
 
-  if (naoEncontrada) {
+  // Isolamento estrito: sem organizador logado (uid não vazio) ou excursão de
+  // outro tenant, o check-in nem carrega — cai na tela de "não encontrada".
+  if (!organizador?.uid || naoEncontrada) {
     return (
       <PaginaCheckin
         excursaoId={excursaoId}
-        excursao={excursao}
+        excursao={null}
         rodape={null}
       >
         <EstadoCard
           icone={<BusFront className="size-8 text-slate-400" />}
           titulo="Excursão não encontrada"
-          descricao="O link pode estar incorreto ou a excursão foi removida do painel."
+          descricao="O link pode estar incorreto, a excursão foi removida ou pertence a outro organizador."
           acao={
             <Link
               href="/admin"

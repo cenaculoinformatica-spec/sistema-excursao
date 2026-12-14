@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -18,18 +19,25 @@ import {
   Printer,
   Receipt,
   Target,
+  Trash,
   TrendingUp,
   Users,
   Wallet,
 } from "lucide-react";
 
 import { ExcursaoFormModal } from "@/components/admin/excursao-form-modal";
+import { ExcluirExcursaoModal } from "@/components/admin/excluir-excursao-modal";
 import { ListaOficialTab } from "@/components/admin/lista-oficial-tab";
 import { MapaTab } from "@/components/admin/mapa-tab";
 import { PagamentoModal } from "@/components/admin/pagamento-modal";
 import { PassageiroFormModal } from "@/components/admin/passageiro-form-modal";
 import { PassageirosTab } from "@/components/admin/passageiros-tab";
-import { btnPrimary, btnSecondary, StatCard } from "@/components/admin/ui";
+import {
+  btnDanger,
+  btnPrimary,
+  btnSecondary,
+  StatCard,
+} from "@/components/admin/ui";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useExcursaoAdminData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
@@ -60,6 +68,7 @@ const statusStyles: Record<StatusExcursao, string> = {
 
 export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
   const { organizador } = useAuth();
+  const router = useRouter();
   const {
     excursao,
     passageiros,
@@ -72,6 +81,7 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
 
   const [aba, setAba] = useState<Aba>("passageiros");
   const [modalExcursao, setModalExcursao] = useState(false);
+  const [modalExcluir, setModalExcluir] = useState(false);
   const [modalPassageiro, setModalPassageiro] = useState<{
     passageiro: Passageiro | null;
   } | null>(null);
@@ -216,6 +226,23 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
               <ExternalLink className="size-4" />
               Check-in
             </Link>
+            <button
+              type="button"
+              onClick={() => setModalExcluir(true)}
+              className={`${btnDanger} ${
+                excursao.status === "concluida"
+                  ? "ring-2 ring-rose-300 dark:ring-rose-400/40"
+                  : ""
+              }`}
+              title={
+                excursao.status === "concluida"
+                  ? "Excluir excursão finalizada (remove passageiros, reservas e histórico)"
+                  : "Excluir excursão e registros vinculados"
+              }
+            >
+              <Trash className="size-4" />
+              Excluir excursão
+            </button>
           </div>
         </div>
 
@@ -391,6 +418,17 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
         <ExcursaoFormModal
           excursao={excursao}
           onClose={() => setModalExcursao(false)}
+        />
+      ) : null}
+
+      {modalExcluir ? (
+        <ExcluirExcursaoModal
+          excursao={excursao}
+          totalPassageiros={passageiros.length}
+          totalReservas={reservas.length}
+          onClose={() => setModalExcluir(false)}
+          // Após excluir, volta para o painel (/admin).
+          onExcluida={() => router.push("/admin")}
         />
       ) : null}
 

@@ -29,6 +29,15 @@ export type StatusPagamento = (typeof STATUS_PAGAMENTO)[number];
 export const STATUS_RESERVA = ["ativa", "cancelada"] as const;
 export type StatusReserva = (typeof STATUS_RESERVA)[number];
 
+export const TIPOS_CHAVE_PIX = [
+  "cpf",
+  "cnpj",
+  "email",
+  "telefone",
+  "aleatoria",
+] as const;
+export type TipoChavePix = (typeof TIPOS_CHAVE_PIX)[number];
+
 export const TIPO_VIAGEM_LABEL: Record<TipoViagem, string> = {
   bate_volta: "Bate e volta",
   pernoite: "Pernoite",
@@ -62,9 +71,38 @@ export const STATUS_RESERVA_LABEL: Record<StatusReserva, string> = {
   cancelada: "Cancelada",
 };
 
+export const TIPO_CHAVE_PIX_LABEL: Record<TipoChavePix, string> = {
+  cpf: "CPF",
+  cnpj: "CNPJ",
+  email: "E-mail",
+  telefone: "Telefone",
+  aleatoria: "Chave aleatória",
+};
+
 /* -------------------------------------------------------------------------- */
 /*                                Estruturas                                  */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Formas e condições de pagamento configuradas pelo organizador. Exibidas na
+ * página pública de reserva e na passagem digital. Campos opcionais só são
+ * gravados quando preenchidos (nunca `undefined` no Firestore).
+ */
+export interface ConfigPagamento {
+  pixAtivo: boolean;
+  pixTipoChave?: TipoChavePix;
+  pixChave?: string;
+  pixTitular?: string;
+  pixBanco?: string;
+  linkPagamentoAtivo: boolean;
+  linkPagamentoUrl?: string;
+  linkPagamentoDescricao?: string;
+  dinheiroEmbarqueAtivo: boolean;
+  /** Ex.: "Entrada de 30% para garantir a vaga e restante até 5 dias antes da viagem". */
+  condicoesTexto?: string;
+  /** WhatsApp (com DDD) que recebe os comprovantes de pagamento. */
+  whatsappComprovante?: string;
+}
 
 /**
  * Perfil do organizador (multi-tenant). Um documento em `organizadores/{uid}`
@@ -79,6 +117,8 @@ export interface Organizacao {
   nomeAgencia: string;
   /** Slug público único usado em /pacotes/[organizadorSlug]. */
   slug: string;
+  /** Formas/condições de pagamento exibidas nas páginas públicas. */
+  configPagamento?: ConfigPagamento;
   criadoEm: Timestamp | null;
   atualizadoEm: Timestamp | null;
 }
