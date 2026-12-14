@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X, type LucideIcon } from "lucide-react";
 
 export const inputClass =
@@ -64,8 +65,18 @@ export function Modal({
   size?: keyof typeof modalSizes;
   children: ReactNode;
 }) {
+  const [mounted, setMounted] = useState(false);
+
   useEffect(() => {
-    if (!open) {
+    setMounted(true);
+    return () => {
+      setMounted(false);
+    };
+  }, []);
+
+  // Fecha com ESC e trava o scroll do body enquanto o modal está aberto.
+  useEffect(() => {
+    if (!mounted || !open) {
       return;
     }
 
@@ -83,15 +94,15 @@ export function Modal({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, onClose]);
+  }, [mounted, open, onClose]);
 
-  if (!open) {
+  if (!mounted || !open) {
     return null;
   }
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm sm:items-center print:hidden"
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-black/65 p-4 sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           onClose();
@@ -102,9 +113,9 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`my-6 w-full ${modalSizes[size]} rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900`}
+        className={`w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 ${modalSizes[size]}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5 dark:border-white/10">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5 shrink-0 dark:border-white/10">
           <div>
             <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
               {title}
@@ -124,11 +135,12 @@ export function Modal({
             <X className="size-5" />
           </button>
         </div>
-        <div className="max-h-[calc(100vh-12rem)] overflow-y-auto px-6 py-5">
+        <div className="overflow-y-auto flex-1 min-h-0 px-6 py-5">
           {children}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
