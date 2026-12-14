@@ -157,17 +157,21 @@ export function PassageiroFormModal({
         await updatePassageiro(passageiro.id, input);
       } else {
         const ehPagante = form.tipoPassageiro === "pagante";
-        await createPassageiroComReserva(input, {
-          statusPagamento: ehPagante ? "pendente" : "quitado",
-          valorBrutoAcordado: ehPagante ? excursao.valorPassagem : 0,
-          taxaCartao: 0,
-          valorPago: 0,
-          formaPagamento: "pix",
-          parcelas: 1,
-          observacoes: ehPagante ? "" : "Passageiro de colo sem cobrança.",
-          checkinIda: false,
-          checkinVolta: false,
-        });
+        await createPassageiroComReserva(
+          input,
+          {
+            statusPagamento: ehPagante ? "pendente" : "quitado",
+            valorBrutoAcordado: ehPagante ? excursao.valorPassagem : 0,
+            taxaCartao: 0,
+            valorPago: 0,
+            formaPagamento: "pix",
+            parcelas: 1,
+            observacoes: ehPagante ? "" : "Passageiro de colo sem cobrança.",
+            checkinIda: false,
+            checkinVolta: false,
+          },
+          excursao.organizadorId,
+        );
       }
       onClose();
     } catch (error) {

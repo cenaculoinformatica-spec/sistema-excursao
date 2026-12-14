@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { GuardaAdmin } from "@/components/auth/guarda-admin";
 import { CheckinPanel } from "@/components/checkin/checkin-panel";
 
 // A lista de embarque é carregada do Firestore no cliente e atualizada em
@@ -23,5 +24,11 @@ export default async function CheckinPage({
   // Quando a câmera nativa lê o QR da passagem, abre /checkin/[id]?ticket=[reservaId].
   const ticketInicial = Array.isArray(ticket) ? ticket[0] : ticket;
 
-  return <CheckinPanel excursaoId={id} ticketInicial={ticketInicial ?? null} />;
+  // O check-in exige login com Google: o painel valida que a excursão
+  // pertence ao organizador autenticado.
+  return (
+    <GuardaAdmin>
+      <CheckinPanel excursaoId={id} ticketInicial={ticketInicial ?? null} />
+    </GuardaAdmin>
+  );
 }

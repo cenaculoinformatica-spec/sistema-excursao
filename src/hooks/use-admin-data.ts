@@ -32,7 +32,9 @@ export interface AdminDashboardData {
   erro: string | null;
 }
 
-export function useAdminDashboardData(): AdminDashboardData {
+export function useAdminDashboardData(
+  organizadorId: string | null,
+): AdminDashboardData {
   const [excursoes, setExcursoes] = useState<Excursao[]>([]);
   const [passageiros, setPassageiros] = useState<Passageiro[]>([]);
   const [reservas, setReservas] = useState<Reserva[]>([]);
@@ -40,7 +42,7 @@ export function useAdminDashboardData(): AdminDashboardData {
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || !organizadorId) {
       setCarregando(false);
       return;
     }
@@ -83,11 +85,15 @@ export function useAdminDashboardData(): AdminDashboardData {
     let unsubscribeReservas = () => {};
 
     try {
-      unsubscribeExcursoes = subscribeExcursoes((dados) => {
-        if (!ativo) return;
-        setExcursoes(dados);
-        concluir();
-      }, falhar);
+      unsubscribeExcursoes = subscribeExcursoes(
+        (dados) => {
+          if (!ativo) return;
+          setExcursoes(dados);
+          concluir();
+        },
+        falhar,
+        organizadorId,
+      );
       unsubscribePassageiros = subscribePassageiros(
         null,
         (dados) => {
@@ -96,6 +102,7 @@ export function useAdminDashboardData(): AdminDashboardData {
           concluir();
         },
         falhar,
+        organizadorId,
       );
       unsubscribeReservas = subscribeReservas(
         null,
@@ -105,6 +112,7 @@ export function useAdminDashboardData(): AdminDashboardData {
           concluir();
         },
         falhar,
+        organizadorId,
       );
     } catch (error) {
       falhar(error);
@@ -112,9 +120,9 @@ export function useAdminDashboardData(): AdminDashboardData {
 
     // Fallback de leitura direta: não depende do stream do WebChannel.
     void Promise.allSettled([
-      listExcursoes({ limite: 100 }),
-      listPassageiros(null),
-      listReservas(null),
+      listExcursoes({ limite: 100 }, organizadorId),
+      listPassageiros(null, organizadorId),
+      listReservas(null, organizadorId),
     ]).then(([excursoesResult, passageirosResult, reservasResult]) => {
       if (!ativo) return;
 
@@ -147,7 +155,7 @@ export function useAdminDashboardData(): AdminDashboardData {
       unsubscribePassageiros();
       unsubscribeReservas();
     };
-  }, []);
+  }, [organizadorId]);
 
   return { excursoes, passageiros, reservas, carregando, erro };
 }
@@ -164,6 +172,7 @@ export interface ExcursaoAdminData {
 
 export function useExcursaoAdminData(
   excursaoId: string,
+  organizadorId?: string | null,
 ): ExcursaoAdminData {
   const [excursao, setExcursao] = useState<Excursao | null>(null);
   const [passageiros, setPassageiros] = useState<Passageiro[]>([]);
@@ -173,7 +182,7 @@ export function useExcursaoAdminData(
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || !organizadorId) {
       setCarregando(false);
       return;
     }
@@ -235,6 +244,7 @@ export function useExcursaoAdminData(
           concluir();
         },
         falharPrincipal,
+        organizadorId,
       );
       unsubscribePassageiros = subscribePassageiros(
         excursaoId,
@@ -244,6 +254,7 @@ export function useExcursaoAdminData(
           concluir();
         },
         falharSecundario,
+        organizadorId,
       );
       unsubscribeReservas = subscribeReservas(
         excursaoId,
@@ -253,6 +264,7 @@ export function useExcursaoAdminData(
           concluir();
         },
         falharSecundario,
+        organizadorId,
       );
     } catch (error) {
       falharPrincipal(error);
@@ -261,9 +273,9 @@ export function useExcursaoAdminData(
     // Fallback de leitura direta para o painel e o check-in não ficarem presos
     // quando o onSnapshot demora a conectar em 4G/túnel.
     void Promise.allSettled([
-      getExcursao(excursaoId),
-      listPassageiros(excursaoId),
-      listReservas(excursaoId),
+      getExcursao(excursaoId, organizadorId),
+      listPassageiros(excursaoId, organizadorId),
+      listReservas(excursaoId, organizadorId),
     ]).then(([excursaoResult, passageirosResult, reservasResult]) => {
       if (!ativo) return;
 
@@ -298,7 +310,7 @@ export function useExcursaoAdminData(
       unsubscribePassageiros();
       unsubscribeReservas();
     };
-  }, [excursaoId]);
+  }, [excursaoId, organizadorId]);
 
   const resumo = useMemo(
     () =>

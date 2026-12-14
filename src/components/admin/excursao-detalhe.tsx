@@ -30,6 +30,7 @@ import { PagamentoModal } from "@/components/admin/pagamento-modal";
 import { PassageiroFormModal } from "@/components/admin/passageiro-form-modal";
 import { PassageirosTab } from "@/components/admin/passageiros-tab";
 import { btnPrimary, btnSecondary, StatCard } from "@/components/admin/ui";
+import { useAuth } from "@/components/auth/auth-provider";
 import { useExcursaoAdminData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
@@ -58,6 +59,7 @@ const statusStyles: Record<StatusExcursao, string> = {
 };
 
 export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
+  const { organizador } = useAuth();
   const {
     excursao,
     passageiros,
@@ -66,7 +68,7 @@ export function ExcursaoDetalhe({ excursaoId }: { excursaoId: string }) {
     carregando,
     naoEncontrada,
     erro,
-  } = useExcursaoAdminData(excursaoId);
+  } = useExcursaoAdminData(excursaoId, organizador?.uid ?? null);
 
   const [aba, setAba] = useState<Aba>("passageiros");
   const [modalExcursao, setModalExcursao] = useState(false);

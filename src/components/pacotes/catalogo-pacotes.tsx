@@ -22,8 +22,17 @@ import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
 import { TIPO_VIAGEM_LABEL, type TipoViagem } from "@/types";
 
-export function CatalogoPacotes() {
-  const { pacotes, vagasProntas, carregando, erro } = useCatalogoPacotes();
+export function CatalogoPacotes({
+  organizadorSlug,
+}: {
+  /** Quando definido, mostra só as excursões de /pacotes/[organizadorSlug]. */
+  organizadorSlug?: string | null;
+}) {
+  const { pacotes, organizador, vagasProntas, carregando, erro } =
+    useCatalogoPacotes(organizadorSlug ?? null);
+
+  const nomeAgencia = organizador?.nomeAgencia ?? "Rota Certa";
+  const catalogoExclusivo = Boolean(organizadorSlug);
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-slate-50/80 dark:bg-slate-950">
@@ -42,10 +51,10 @@ export function CatalogoPacotes() {
           </span>
           <span>
             <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
-              Excursões
+              {catalogoExclusivo ? "Catálogo da agência" : "Excursões"}
             </span>
             <span className="block text-sm font-semibold text-slate-950 dark:text-white">
-              Rota Certa
+              {nomeAgencia}
             </span>
           </span>
         </Link>
@@ -65,11 +74,12 @@ export function CatalogoPacotes() {
             Catálogo
           </p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl dark:text-white">
-            Pacotes de excursão
+            {catalogoExclusivo ? `Pacotes da ${nomeAgencia}` : "Pacotes de excursão"}
           </h1>
           <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
-            Confira as viagens com vagas abertas, datas, valores e detalhes.
-            Escolha um pacote para fazer o pré-cadastro online.
+            {catalogoExclusivo
+              ? `Confira as viagens publicadas por ${nomeAgencia}, com vagas abertas, datas, valores e detalhes. Escolha um pacote para fazer o pré-cadastro online.`
+              : "Confira as viagens publicadas pelas agências parceiras, com vagas abertas, datas, valores e detalhes. Escolha um pacote para fazer o pré-cadastro online."}
           </p>
         </div>
 
@@ -91,17 +101,31 @@ export function CatalogoPacotes() {
             descricao={erro}
           />
         ) : pacotes.length === 0 ? (
-          <EstadoCatalogo
-            icon={<BusFront className="size-8 text-slate-400" />}
-            titulo="Nenhum pacote disponível"
-            descricao="Ainda não há excursões publicadas com vagas abertas. Volte em breve ou fale com a organização."
-            acao={
-              <Link href="/" className={btnSecondary}>
-                <ArrowLeft className="size-4" />
-                Voltar ao site
-              </Link>
-            }
-          />
+          catalogoExclusivo && !organizador ? (
+            <EstadoCatalogo
+              icon={<BusFront className="size-8 text-slate-400" />}
+              titulo="Agência não encontrada"
+              descricao="O endereço do catálogo pode estar incorreto ou a agência ainda não foi cadastrada."
+              acao={
+                <Link href="/pacotes" className={btnSecondary}>
+                  <ArrowLeft className="size-4" />
+                  Ver todos os pacotes
+                </Link>
+              }
+            />
+          ) : (
+            <EstadoCatalogo
+              icon={<BusFront className="size-8 text-slate-400" />}
+              titulo="Nenhum pacote disponível"
+              descricao="Ainda não há excursões publicadas com vagas abertas. Volte em breve ou fale com a organização."
+              acao={
+                <Link href="/" className={btnSecondary}>
+                  <ArrowLeft className="size-4" />
+                  Voltar ao site
+                </Link>
+              }
+            />
+          )
         ) : (
           <>
             <p className="mt-8 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -185,6 +209,12 @@ export function CatalogoPacotes() {
                           <MapPin className="mt-0.5 size-4 shrink-0 text-orange-500" />
                           {pacote.destino}
                         </p>
+                        {pacote.organizadorNome ? (
+                          <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-orange-600 dark:text-orange-400">
+                            <BusFront className="size-3.5 shrink-0" />
+                            {pacote.organizadorNome}
+                          </p>
+                        ) : null}
                       </div>
 
                       <dl className="grid grid-cols-2 gap-2 text-xs">
@@ -255,7 +285,7 @@ export function CatalogoPacotes() {
       </main>
 
       <footer className="mx-auto w-full max-w-6xl px-4 pb-6 text-xs text-slate-400 sm:px-6 dark:text-slate-500">
-        <p>Rota Certa · Catálogo público de pacotes</p>
+        <p>{nomeAgencia} · Catálogo público de pacotes</p>
       </footer>
     </div>
   );

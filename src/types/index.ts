@@ -66,6 +66,23 @@ export const STATUS_RESERVA_LABEL: Record<StatusReserva, string> = {
 /*                                Estruturas                                  */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Perfil do organizador (multi-tenant). Um documento em `organizadores/{uid}`
+ * por conta Google; é criado automaticamente no primeiro login.
+ */
+export interface Organizacao {
+  uid: string;
+  nome: string;
+  email: string;
+  fotoUrl: string;
+  /** Nome exibido da agência (editável pelo organizador). */
+  nomeAgencia: string;
+  /** Slug público único usado em /pacotes/[organizadorSlug]. */
+  slug: string;
+  criadoEm: Timestamp | null;
+  atualizadoEm: Timestamp | null;
+}
+
 /** Ponto de embarque configurado dentro de uma excursão. */
 export interface PontoEmbarque {
   id: string;
@@ -123,6 +140,8 @@ export interface CustosExcursao {
 
 export interface Excursao {
   id: string;
+  /** UID do organizador (dono) deste registro — isolamento multi-tenant. */
+  organizadorId: string;
   titulo: string;
   destino: string;
   slug: string;
@@ -162,6 +181,8 @@ export interface Excursao {
 
 export interface Passageiro {
   id: string;
+  /** UID do organizador dono deste passageiro. */
+  organizadorId: string;
   excursaoId: string;
   nome: string;
   cpf: string;
@@ -204,6 +225,8 @@ export interface ReservaSnapshot {
 
 export interface Reserva {
   id: string;
+  /** UID do organizador dono desta reserva. */
+  organizadorId: string;
   excursaoId: string;
   passageiroId: string;
   statusPagamento: StatusPagamento;
@@ -235,12 +258,20 @@ export interface Reserva {
 /*                              Inputs de escrita                             */
 /* -------------------------------------------------------------------------- */
 
-export type ExcursaoInput = Omit<Excursao, "id" | "createdAt" | "updatedAt">;
+// `organizadorId` não entra nos inputs: é sempre carimbado no serviço com o
+// UID do usuário autenticado, evitando que um cliente forje outro tenant.
+export type ExcursaoInput = Omit<
+  Excursao,
+  "id" | "createdAt" | "updatedAt" | "organizadorId"
+>;
 export type PassageiroInput = Omit<
   Passageiro,
-  "id" | "createdAt" | "updatedAt"
+  "id" | "createdAt" | "updatedAt" | "organizadorId"
 >;
-export type ReservaInput = Omit<Reserva, "id" | "createdAt" | "updatedAt">;
+export type ReservaInput = Omit<
+  Reserva,
+  "id" | "createdAt" | "updatedAt" | "organizadorId"
+>;
 
 /* -------------------------------------------------------------------------- */
 /*                                 Agregados                                  */

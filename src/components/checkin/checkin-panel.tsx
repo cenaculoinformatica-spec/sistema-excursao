@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { inputClass } from "@/components/admin/ui";
+import { useAuth } from "@/components/auth/auth-provider";
 import { useExcursaoAdminData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
@@ -113,6 +114,7 @@ export function CheckinPanel({
   /** Ticket vindo de `?ticket=` na URL (QR lido pela câmera nativa). */
   ticketInicial?: string | null;
 }) {
+  const { organizador } = useAuth();
   const {
     excursao,
     passageiros,
@@ -120,7 +122,7 @@ export function CheckinPanel({
     carregando,
     naoEncontrada,
     erro,
-  } = useExcursaoAdminData(excursaoId);
+  } = useExcursaoAdminData(excursaoId, organizador?.uid ?? null);
 
   const [periodo, setPeriodo] = useState<PeriodoCheckin>("ida");
   const [pontoFiltro, setPontoFiltro] = useState("todos");
@@ -364,6 +366,15 @@ export function CheckinPanel({
         setResultadoQr({
           tipo: "invalido",
           motivo: "Este ticket pertence a outra excursão.",
+        });
+        return;
+      }
+
+      // Isolamento multi-tenant: o ticket só vale para o organizador logado.
+      if (organizador?.uid && reserva.organizadorId !== organizador.uid) {
+        setResultadoQr({
+          tipo: "invalido",
+          motivo: "Este ticket pertence a outro organizador.",
         });
         return;
       }

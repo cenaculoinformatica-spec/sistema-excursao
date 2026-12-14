@@ -6,18 +6,21 @@ import { isFirebaseConfigured } from "@/lib/firebase";
 import {
   contarPagantesPorExcursao,
   getExcursaoBySlug,
+  getOrganizadorById,
   mensagemErroConsulta,
   mensagemTimeoutConsulta,
   subscribeExcursoes,
   TIMEOUT_CONSULTA_MS,
 } from "@/services/firestore";
-import type { Excursao } from "@/types";
+import type { Excursao, Organizacao } from "@/types";
 
 /** Intervalo de atualização das vagas enquanto a página fica aberta. */
 const INTERVALO_VAGAS_MS = 20000;
 
 export interface ReservaPublicaData {
   excursao: Excursao | null;
+  /** Perfil público do organizador dono da excursão (nome da agência). */
+  organizador: Organizacao | null;
   totalPagantes: number;
   vagasRestantes: number;
   carregando: boolean;
@@ -40,10 +43,32 @@ export interface ReservaPublicaData {
  */
 export function useReservaPublica(slug: string): ReservaPublicaData {
   const [excursao, setExcursao] = useState<Excursao | null>(null);
+  const [organizador, setOrganizador] = useState<Organizacao | null>(null);
   const [totalPagantes, setTotalPagantes] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [naoEncontrada, setNaoEncontrada] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+
+  // Carrega o perfil público do organizador dono da excursão (nome da agência).
+  useEffect(() => {
+    if (!isFirebaseConfigured || !excursao?.organizadorId) {
+      setOrganizador(null);
+      return;
+    }
+
+    let ativo = true;
+    void getOrganizadorById(excursao.organizadorId)
+      .then((dados) => {
+        if (ativo) setOrganizador(dados);
+      })
+      .catch(() => {
+        // Nome da agência é complementar; a página funciona sem ele.
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [excursao?.organizadorId]);
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -166,6 +191,7 @@ export function useReservaPublica(slug: string): ReservaPublicaData {
 
   return {
     excursao,
+    organizador,
     totalPagantes,
     vagasRestantes,
     carregando,

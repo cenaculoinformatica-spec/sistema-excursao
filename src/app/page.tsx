@@ -1,8 +1,14 @@
 import Link from "next/link";
-import { ArrowUpRight, BusFront, ShieldCheck } from "lucide-react";
+import {
+  ArrowUpRight,
+  BusFront,
+  LayoutDashboard,
+  Package,
+  ShieldCheck,
+} from "lucide-react";
 
-import { HomePanel } from "@/components/home-panel";
-
+// Landing pública: sem modo demo — o painel exige login com Google e o
+// catálogo público fica em /pacotes.
 export default function Home() {
   return (
     <div className="relative flex min-h-screen flex-1 flex-col overflow-hidden">
@@ -33,28 +39,63 @@ export default function Home() {
         <div className="flex items-center gap-2">
           <span className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur sm:inline-flex dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
             <ShieldCheck className="size-4 text-emerald-500" />
-            Demo sem autenticação
+            Login com Google · dados isolados por organizador
           </span>
           <Link
-            href="/admin"
+            href="/login"
             className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
           >
-            Painel administrativo
+            Acessar painel
             <ArrowUpRight className="size-4" />
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 pb-20">
-        <HomePanel />
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-6 pb-20 text-center">
+        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-orange-400 opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-orange-500" />
+          </span>
+          Sistema multi-organizador com Firestore
+        </span>
+
+        <h1 className="mt-5 max-w-3xl text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl sm:leading-[1.1] dark:text-white">
+          Toda a excursão,{" "}
+          <span className="text-orange-600 dark:text-orange-400">
+            do embarque ao caixa.
+          </span>
+        </h1>
+
+        <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 dark:text-slate-300">
+          Cadastre viagens de bate e volta ou pernoite, organize quartos e
+          pontos de embarque, faça o check-in por QR Code e publique um
+          catálogo público exclusivo da sua agência.
+        </p>
+
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-2 rounded-2xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:bg-orange-700"
+          >
+            <LayoutDashboard className="size-4" />
+            Acessar painel do organizador
+            <ArrowUpRight className="size-4" />
+          </Link>
+          <Link
+            href="/pacotes"
+            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white/80 px-5 py-3 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10"
+          >
+            <Package className="size-4" />
+            Ver pacotes públicos
+          </Link>
+        </div>
       </main>
 
       <footer className="mt-auto border-t border-slate-200/70 bg-white/40 backdrop-blur dark:border-white/10 dark:bg-slate-950/30">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-6 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between dark:text-slate-400">
-          <p>
-            Projeto base para gestão de excursões, passageiros e reservas.
-          </p>
-          <p>Next.js App Router · TypeScript · Tailwind CSS · Firebase</p>
+          <p>Gestão de excursões com isolamento por organizador.</p>
+          <p>Next.js App Router · TypeScript · Tailwind CSS · Firebase Auth + Firestore</p>
         </div>
       </footer>
     </div>

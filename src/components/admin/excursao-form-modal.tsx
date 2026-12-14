@@ -23,6 +23,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 
+import { useAuth } from "@/components/auth/auth-provider";
 import { novoId, slugify } from "@/lib/admin";
 import { calcularProjecaoPacotes } from "@/lib/financeiro";
 import { formatCurrency, formatDateRange } from "@/lib/format";
@@ -178,6 +179,7 @@ export function ExcursaoFormModal({
   excursao?: Excursao | null;
   onClose: () => void;
 }) {
+  const { organizador } = useAuth();
   const [form, setForm] = useState<ExcursaoFormState>(() =>
     formularioInicial(excursao),
   );
@@ -595,7 +597,10 @@ export function ExcursaoFormModal({
         await updateExcursao(excursao.id, input);
         onClose();
       } else {
-        await createExcursao(input);
+        if (!organizador?.uid) {
+          throw new Error("Faça login novamente para criar a excursão.");
+        }
+        await createExcursao(input, organizador.uid);
         // Mantém o modal aberto para divulgar o link público da nova excursão.
         setCriada({
           slug: input.slug,

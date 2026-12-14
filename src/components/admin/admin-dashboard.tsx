@@ -31,6 +31,7 @@ import {
   btnSecondary,
   inputClass,
 } from "@/components/admin/ui";
+import { useAuth } from "@/components/auth/auth-provider";
 import { useAdminDashboardData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
@@ -59,8 +60,9 @@ const statusStyles: Record<StatusExcursao, string> = {
 };
 
 export function AdminDashboard() {
+  const { organizador } = useAuth();
   const { excursoes, passageiros, reservas, carregando, erro } =
-    useAdminDashboardData();
+    useAdminDashboardData(organizador?.uid ?? null);
   const [busca, setBusca] = useState("");
   const [statusFiltro, setStatusFiltro] = useState<"todos" | StatusExcursao>(
     "todos",
@@ -145,8 +147,11 @@ export function AdminDashboard() {
     [resumos],
   );
 
+  const slugOrganizador = organizador?.slug ?? "";
+  const urlPacotes = `/pacotes/${slugOrganizador}`;
+
   async function copiarLinkPacotes() {
-    const url = `${window.location.origin}/pacotes`;
+    const url = `${window.location.origin}${urlPacotes}`;
 
     try {
       await copiarTexto(url);
@@ -154,16 +159,16 @@ export function AdminDashboard() {
       setErroAcao(null);
     } catch {
       setErroAcao(
-        "Não foi possível copiar o link. Abra /pacotes no navegador e copie o endereço manualmente.",
+        `Não foi possível copiar o link. Abra ${urlPacotes} no navegador e copie o endereço manualmente.`,
       );
     }
   }
 
   async function compartilharPacotes() {
-    const url = `${window.location.origin}/pacotes`;
+    const url = `${window.location.origin}${urlPacotes}`;
 
     await compartilharLink({
-      titulo: "Pacotes de excursão — Rota Certa",
+      titulo: `Pacotes de excursão — ${organizador?.nomeAgencia ?? "Rota Certa"}`,
       texto:
         "Confira as excursões disponíveis, com datas, valores e vagas atualizadas.",
       url,
@@ -213,7 +218,7 @@ export function AdminDashboard() {
             type="button"
             onClick={copiarLinkPacotes}
             className={btnSecondary}
-            title="Copiar a URL pública /pacotes para divulgar"
+            title={`Copiar a URL pública do seu catálogo (${urlPacotes}) para divulgar`}
           >
             {linkCopiado ? (
               <Check className="size-4 text-emerald-600" />
@@ -226,7 +231,7 @@ export function AdminDashboard() {
             type="button"
             onClick={() => void compartilharPacotes()}
             className={btnSecondary}
-            title="Compartilhar o catálogo público /pacotes"
+            title={`Compartilhar o catálogo público ${urlPacotes}`}
           >
             <Share2 className="size-4" />
             Compartilhar pacotes
@@ -350,7 +355,7 @@ export function AdminDashboard() {
           </p>
           <p className="mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
             {excursoes.length === 0
-              ? "Crie a primeira excursão ou use o seed na página inicial."
+              ? "Crie a primeira excursão para começar."
               : "Ajuste a busca ou o filtro de status."}
           </p>
           {excursoes.length === 0 && isFirebaseConfigured ? (
@@ -588,7 +593,7 @@ export function AdminDashboard() {
           <Check className="size-4" />
           Link dos pacotes copiado!
           <Link
-            href="/pacotes"
+            href={urlPacotes}
             target="_blank"
             rel="noopener noreferrer"
             className="ml-1 inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-400/20"

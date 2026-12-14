@@ -5,13 +5,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import {
   contarPagantesPorExcursao,
+  getOrganizadorBySlug,
   listExcursoes,
+  listOrganizadores,
   mensagemErroConsulta,
   mensagemTimeoutConsulta,
   subscribeExcursoes,
   TIMEOUT_CONSULTA_MS,
 } from "@/services/firestore";
-import type { Excursao, MidiaExcursao, TipoViagem } from "@/types";
+import type { Excursao, MidiaExcursao, Organizacao, TipoViagem } from "@/types";
 
 /**
  * Somente os campos que podem aparecer publicamente. Custos, observações,
@@ -30,12 +32,16 @@ export interface PacotePublico {
   valorPassagem: number;
   vagasPagantes: number;
   vagasRestantes: number;
+  /** Nome da agência do organizador dono do pacote. */
+  organizadorNome: string;
   /** Primeira foto; se não houver, o primeiro vídeo; senão `null`. */
   capa: MidiaExcursao | null;
 }
 
 export interface CatalogoPacotesData {
   pacotes: PacotePublico[];
+  /** Organizador dono do catálogo quando a rota é /pacotes/[slug]. */
+  organizador: Organizacao | null;
   /** `false` enquanto a contagem agregada de vagas não chegou. */
   vagasProntas: boolean;
   carregando: boolean;
@@ -45,6 +51,7 @@ export interface CatalogoPacotesData {
 function toPacotePublico(
   excursao: Excursao,
   pagantes: number,
+  organizadorNome: string,
 ): PacotePublico {
   const capa =
     excursao.midias.find((midia) => midia.tipo === "imagem") ??
@@ -64,18 +71,30 @@ function toPacotePublico(
     valorPassagem: excursao.valorPassagem,
     vagasPagantes: excursao.vagasPagantes,
     vagasRestantes: Math.max(0, excursao.vagasPagantes - pagantes),
+    organizadorNome,
     capa,
   };
 }
 
 /**
  * Lista as excursões publicadas (abertas ou lotadas) para o catálogo público.
+ *
+ * - `/pacotes` (sem slug): visão geral de todos os organizadores, com o nome
+ *   da agência em cada pacote.
+ * - `/pacotes/[organizadorSlug]`: apenas as excursões daquele organizador.
+ *
  * Usa snapshot + leitura direta com timeout, como as demais telas, para não
  * ficar presa em redes móveis. As vagas usam contagem agregada: nenhum dado
  * pessoal de passageiro sai do Firestore.
  */
-export function useCatalogoPacotes(): CatalogoPacotesData {
+export function useCatalogoPacotes(
+  organizadorSlug?: string | null,
+): CatalogoPacotesData {
   const [excursoes, setExcursoes] = useState<Excursao[]>([]);
+  const [organizador, setOrganizador] = useState<Organizacao | null>(null);
+  const [nomesOrganizadores, setNomesOrganizadores] = useState<
+    Map<string, string>
+  >(new Map());
   const [pagantes, setPagantes] = useState<Map<string, number>>(new Map());
   const [vagasIds, setVagasIds] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -90,6 +109,7 @@ export function useCatalogoPacotes(): CatalogoPacotesData {
     let ativo = true;
     let recebeuExcursoes = false;
     let ultimoErro: unknown = null;
+    let unsubscribeExcursoes = () => {};
 
     setCarregando(true);
     setErro(null);
@@ -118,32 +138,68 @@ export function useCatalogoPacotes(): CatalogoPacotesData {
       setCarregando(false);
     }, TIMEOUT_CONSULTA_MS);
 
-    let unsubscribeExcursoes = () => {};
+    const iniciarListagem = (organizadorId: string | null) => {
+      try {
+        unsubscribeExcursoes = subscribeExcursoes(
+          (lista) => {
+            if (!ativo) return;
+            setExcursoes(lista);
+            concluir();
+          },
+          falhar,
+          organizadorId,
+        );
+      } catch (error) {
+        falhar(error);
+      }
 
-    try {
-      unsubscribeExcursoes = subscribeExcursoes((lista) => {
-        if (!ativo) return;
-        setExcursoes(lista);
-        concluir();
-      }, falhar);
-    } catch (error) {
-      falhar(error);
+      void listExcursoes({ limite: 100 }, organizadorId)
+        .then((lista) => {
+          if (!ativo) return;
+          setExcursoes(lista);
+          concluir();
+        })
+        .catch(falhar);
+    };
+
+    if (organizadorSlug) {
+      // Catálogo exclusivo de um organizador: /pacotes/[organizadorSlug].
+      // Se o slug não existir, não lista nada (evita vazar outros tenants).
+      void getOrganizadorBySlug(organizadorSlug)
+        .then((dados) => {
+          if (!ativo) return;
+          setOrganizador(dados);
+          if (dados) {
+            iniciarListagem(dados.uid);
+          } else {
+            window.clearTimeout(timeoutId);
+            setExcursoes([]);
+            setCarregando(false);
+          }
+        })
+        .catch(falhar);
+    } else {
+      // Visão geral: todos os organizadores, com mapa de nomes de agência.
+      setOrganizador(null);
+      void listOrganizadores()
+        .then((lista) => {
+          if (!ativo) return;
+          setNomesOrganizadores(
+            new Map(lista.map((item) => [item.uid, item.nomeAgencia])),
+          );
+        })
+        .catch(() => {
+          // Nome da agência é opcional no cartão; falha aqui não bloqueia.
+        });
+      iniciarListagem(null);
     }
-
-    void listExcursoes({ limite: 100 })
-      .then((lista) => {
-        if (!ativo) return;
-        setExcursoes(lista);
-        concluir();
-      })
-      .catch(falhar);
 
     return () => {
       ativo = false;
       window.clearTimeout(timeoutId);
       unsubscribeExcursoes();
     };
-  }, []);
+  }, [organizadorSlug]);
 
   const idsPublicos = useMemo(
     () =>
@@ -196,12 +252,18 @@ export function useCatalogoPacotes(): CatalogoPacotesData {
         .filter((excursao) => excursao.status !== "concluida")
         .sort((a, b) => (a.dataSaida || "").localeCompare(b.dataSaida || ""))
         .map((excursao) =>
-          toPacotePublico(excursao, pagantes.get(excursao.id) ?? 0),
+          toPacotePublico(
+            excursao,
+            pagantes.get(excursao.id) ?? 0,
+            organizadorSlug
+              ? (organizador?.nomeAgencia ?? "")
+              : (nomesOrganizadores.get(excursao.organizadorId) ?? ""),
+          ),
         ),
-    [excursoes, pagantes],
+    [excursoes, pagantes, organizadorSlug, organizador, nomesOrganizadores],
   );
 
   const vagasProntas = vagasIds === idsPublicos;
 
-  return { pacotes, vagasProntas, carregando, erro };
+  return { pacotes, organizador, vagasProntas, carregando, erro };
 }

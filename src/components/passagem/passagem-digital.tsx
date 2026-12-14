@@ -27,6 +27,7 @@ import { codigoBilhete, linkCheckinTicket, linkPassagem } from "@/lib/passagem";
 import { copiarTexto } from "@/lib/share";
 import {
   getExcursao,
+  getOrganizadorById,
   getPassageiroById,
   getReservaById,
   mensagemErroConsulta,
@@ -37,6 +38,7 @@ import {
 import {
   STATUS_PAGAMENTO_LABEL,
   type Excursao,
+  type Organizacao,
   type Passageiro,
   type Reserva,
 } from "@/types";
@@ -54,6 +56,7 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
   const [reserva, setReserva] = useState<Reserva | null>(null);
   const [excursao, setExcursao] = useState<Excursao | null>(null);
   const [passageiro, setPassageiro] = useState<Passageiro | null>(null);
+  const [organizador, setOrganizador] = useState<Organizacao | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
@@ -79,13 +82,19 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
       relacionadosCarregados = true;
 
       try {
-        const [dadosPassageiro, dadosExcursao] = await Promise.all([
+        const dadosExcursao = await getExcursao(dadosReserva.excursaoId);
+        const organizadorId =
+          dadosReserva.organizadorId || dadosExcursao?.organizadorId || "";
+        const [dadosPassageiro, dadosOrganizador] = await Promise.all([
           getPassageiroById(dadosReserva.passageiroId),
-          getExcursao(dadosReserva.excursaoId),
+          organizadorId
+            ? getOrganizadorById(organizadorId).catch(() => null)
+            : Promise.resolve(null),
         ]);
         if (!ativo) return;
         setPassageiro(dadosPassageiro);
         setExcursao(dadosExcursao);
+        setOrganizador(dadosOrganizador);
       } catch {
         // Sem passageiro/excursão carregados, o snapshot da reserva serve de
         // fallback para nome, ponto e dados da viagem.
@@ -310,7 +319,7 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-lg font-black tracking-wide">
               <BusFront className="size-6" />
-              ROTA CERTA
+              {(organizador?.nomeAgencia ?? "ROTA CERTA").toUpperCase()}
             </p>
             <span className="rounded-full bg-white/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]">
               Passagem digital
@@ -449,7 +458,8 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
 
         <div className="border-t border-slate-100 bg-slate-50 px-6 py-3 text-center dark:border-white/5 dark:bg-white/[0.03]">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
-            Bilhete nº {codigoBilhete(reserva.id)} · Rota Certa Excursões
+            Bilhete nº {codigoBilhete(reserva.id)} ·{" "}
+            {organizador?.nomeAgencia ?? "Rota Certa"}
           </p>
         </div>
       </main>

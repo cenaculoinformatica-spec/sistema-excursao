@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   useEffect,
@@ -127,6 +127,7 @@ function dataDaViagem(dataSaida: string): Date {
 export function ReservaPublica({ slug }: { slug: string }) {
   const {
     excursao,
+    organizador,
     totalPagantes,
     vagasRestantes,
     carregando,
@@ -134,6 +135,9 @@ export function ReservaPublica({ slug }: { slug: string }) {
     erro,
     atualizarVagas,
   } = useReservaPublica(slug);
+
+  const nomeAgencia = organizador?.nomeAgencia ?? "Rota Certa";
+  const linkPacotes = organizador ? `/pacotes/${organizador.slug}` : "/pacotes";
 
   const [formulario, setFormulario] =
     useState<FormularioReserva>(formularioInicial);
@@ -399,14 +403,14 @@ export function ReservaPublica({ slug }: { slug: string }) {
               Excursões
             </span>
             <span className="block text-sm font-semibold text-slate-950 dark:text-white">
-              Rota Certa
+              {nomeAgencia}
             </span>
           </span>
         </Link>
 
         <div className="flex items-center gap-2">
           <Link
-            href="/pacotes"
+            href={linkPacotes}
             className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 shadow-sm transition hover:bg-orange-100 dark:border-orange-400/25 dark:bg-orange-400/10 dark:text-orange-300 dark:hover:bg-orange-400/20"
           >
             <Images className="size-3.5" />
@@ -811,7 +815,7 @@ export function ReservaPublica({ slug }: { slug: string }) {
             <GaleriaMidias midias={excursao.midias} />
 
             <Link
-              href="/pacotes"
+              href={linkPacotes}
               className="mt-5 flex flex-col gap-3 rounded-3xl border border-orange-200 bg-gradient-to-r from-orange-50 to-white p-5 shadow-sm transition hover:border-orange-300 hover:shadow-md sm:flex-row sm:items-center sm:justify-between dark:border-orange-400/25 dark:from-orange-400/10 dark:to-slate-900"
             >
               <span className="flex items-start gap-3">
@@ -838,7 +842,7 @@ export function ReservaPublica({ slug }: { slug: string }) {
       </main>
 
       <footer className="mx-auto w-full max-w-5xl px-4 pb-6 text-xs text-slate-400 sm:px-6 dark:text-slate-500">
-        <p>Rota Certa · Pré-cadastro de excursões</p>
+        <p>{nomeAgencia} · Pré-cadastro de excursões</p>
       </footer>
     </div>
   );

@@ -97,19 +97,22 @@ export function PagamentoModal({
           observacoes,
         });
       } else {
-        await createReserva({
-          excursaoId: excursao.id,
-          passageiroId: passageiro.id,
-          valorBrutoAcordado,
-          taxaCartao,
-          valorPago,
-          formaPagamento,
-          statusPagamento,
-          parcelas,
-          observacoes,
-          checkinIda: false,
-          checkinVolta: false,
-        });
+        await createReserva(
+          {
+            excursaoId: excursao.id,
+            passageiroId: passageiro.id,
+            valorBrutoAcordado,
+            taxaCartao,
+            valorPago,
+            formaPagamento,
+            statusPagamento,
+            parcelas,
+            observacoes,
+            checkinIda: false,
+            checkinVolta: false,
+          },
+          excursao.organizadorId,
+        );
       }
       onClose();
     } catch (error) {

@@ -1,5 +1,10 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
+  getAuth,
+  GoogleAuthProvider,
+  type Auth,
+} from "firebase/auth";
+import {
   getFirestore,
   initializeFirestore,
   memoryLocalCache,
@@ -39,6 +44,7 @@ export class FirebaseNotConfiguredError extends Error {
 interface FirebaseInstances {
   app: FirebaseApp;
   db: Firestore;
+  auth: Auth;
 }
 
 const globalForFirebase = globalThis as typeof globalThis & {
@@ -94,7 +100,11 @@ function createFirebaseInstances(): FirebaseInstances | null {
     db = getFirestore(app);
   }
 
-  return { app, db };
+  // Auth só existe no cliente (depende de window/indexedDB para persistência
+  // de sessão); no SSR devolvemos uma instância preguiçosa via getAuthClient.
+  const auth = getAuth(app);
+
+  return { app, db, auth };
 }
 
 const cached =
@@ -106,6 +116,21 @@ if (typeof window !== "undefined" && cached) {
 
 export const app: FirebaseApp | null = cached?.app ?? null;
 export const db: Firestore | null = cached?.db ?? null;
+
+/** Instância do Firebase Auth (login com Google). Só no cliente. */
+export function getAuthClient(): Auth {
+  if (!app) {
+    throw new FirebaseNotConfiguredError();
+  }
+  return getAuth(app);
+}
+
+/** Provider do Google usado no login por popup. */
+export function getGoogleProvider(): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
 
 /** Retorna a instância do Firestore ou lança um erro amigável. */
 export function getDb(): Firestore {

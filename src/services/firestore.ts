@@ -5,9 +5,11 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -26,6 +28,7 @@ import {
   type ExcursaoCompleta,
   type ExcursaoInput,
   type MidiaExcursao,
+  type Organizacao,
   type Passageiro,
   type PassageiroInput,
   type PontoEmbarque,
@@ -43,6 +46,7 @@ import {
 } from "@/types";
 
 export const COLLECTIONS = {
+  organizadores: "organizadores",
   excursoes: "excursoes",
   passageiros: "passageiros",
   reservas: "reservas",
@@ -264,6 +268,7 @@ function toExcursao(snapshot: {
 
   return {
     id: snapshot.id,
+    organizadorId: str(raw.organizadorId),
     titulo,
     destino: str(raw.destino),
     slug: str(raw.slug) || slugify(titulo) || snapshot.id,
@@ -298,6 +303,7 @@ function toPassageiro(snapshot: {
 
   return {
     id: snapshot.id,
+    organizadorId: str(raw.organizadorId),
     excursaoId: str(raw.excursaoId),
     nome: str(raw.nome),
     cpf: str(raw.cpf) || str(raw.documento),
@@ -372,6 +378,7 @@ function toReserva(snapshot: {
 
   return {
     id: snapshot.id,
+    organizadorId: str(raw.organizadorId),
     excursaoId: str(raw.excursaoId),
     passageiroId: str(raw.passageiroId),
     statusPagamento,
@@ -416,22 +423,180 @@ async function deleteDocuments(
   }
 }
 
-async function getPassageirosSnapshots(excursaoId: string | null) {
+async function getPassageirosSnapshots(
+  excursaoId: string | null,
+  organizadorId?: string | null,
+) {
   const collectionRef = collection(getDb(), COLLECTIONS.passageiros);
-  const listQuery = excursaoId
-    ? query(collectionRef, where("excursaoId", "==", excursaoId))
-    : query(collectionRef);
+  const filtros: ReturnType<typeof where>[] = [];
+  if (excursaoId) {
+    filtros.push(where("excursaoId", "==", excursaoId));
+  }
+  if (organizadorId) {
+    filtros.push(where("organizadorId", "==", organizadorId));
+  }
 
-  return getDocs(listQuery);
+  return getDocs(
+    filtros.length > 0 ? query(collectionRef, ...filtros) : collectionRef,
+  );
 }
 
-async function getReservasSnapshots(excursaoId: string | null) {
+async function getReservasSnapshots(
+  excursaoId: string | null,
+  organizadorId?: string | null,
+) {
   const collectionRef = collection(getDb(), COLLECTIONS.reservas);
-  const listQuery = excursaoId
-    ? query(collectionRef, where("excursaoId", "==", excursaoId))
-    : query(collectionRef);
+  const filtros: ReturnType<typeof where>[] = [];
+  if (excursaoId) {
+    filtros.push(where("excursaoId", "==", excursaoId));
+  }
+  if (organizadorId) {
+    filtros.push(where("organizadorId", "==", organizadorId));
+  }
 
-  return getDocs(listQuery);
+  return getDocs(
+    filtros.length > 0 ? query(collectionRef, ...filtros) : collectionRef,
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               Organizadores                                 */
+/* -------------------------------------------------------------------------- */
+
+function toOrganizador(snapshot: {
+  id: string;
+  data: () => DocumentData;
+}): Organizacao {
+  const raw = snapshot.data();
+
+  return {
+    uid: snapshot.id,
+    nome: str(raw.nome),
+    email: str(raw.email),
+    fotoUrl: str(raw.fotoUrl),
+    nomeAgencia: str(raw.nomeAgencia) || str(raw.nome) || "Rota Certa",
+    slug: str(raw.slug) || snapshot.id,
+    criadoEm: (raw.criadoEm as Timestamp | null | undefined) ?? null,
+    atualizadoEm: (raw.atualizadoEm as Timestamp | null | undefined) ?? null,
+  };
+}
+
+/**
+ * Garante o perfil do organizador no primeiro login: se `organizadores/{uid}`
+ * não existir, cria automaticamente com nome/foto do Google, nomeAgencia
+ * inicial e slug público único (nome + sufixo curto do uid).
+ */
+export async function garantirOrganizador(dados: {
+  uid: string;
+  nome: string;
+  email: string;
+  fotoUrl: string;
+}): Promise<Organizacao> {
+  const db = getDb();
+  const reference = doc(db, COLLECTIONS.organizadores, dados.uid);
+  const snapshot = await getDoc(reference);
+
+  if (snapshot.exists()) {
+    return toOrganizador(snapshot);
+  }
+
+  const base =
+    slugify(dados.nome || dados.email || "organizador") || "organizador";
+  let slug = `${base}-${dados.uid.slice(0, 6).toLowerCase()}`;
+
+  // Garante unicidade do slug público entre todos os organizadores.
+  for (let tentativa = 0; tentativa < 5; tentativa += 1) {
+    const existente = await getDocs(
+      query(
+        collection(db, COLLECTIONS.organizadores),
+        where("slug", "==", slug),
+        limit(1),
+      ),
+    );
+    if (existente.empty) {
+      break;
+    }
+    slug = `${base}-${dados.uid
+      .slice(0, 4)
+      .toLowerCase()}${Math.random().toString(36).slice(2, 5)}`;
+  }
+
+  await setDoc(reference, {
+    uid: dados.uid,
+    nome: dados.nome,
+    email: dados.email,
+    fotoUrl: dados.fotoUrl,
+    nomeAgencia: dados.nome || "Rota Certa",
+    slug,
+    criadoEm: serverTimestamp(),
+    atualizadoEm: serverTimestamp(),
+  });
+
+  const criado = await getDoc(reference);
+  if (!criado.exists()) {
+    throw new Error("Não foi possível criar o perfil do organizador.");
+  }
+  return toOrganizador(criado);
+}
+
+export async function getOrganizadorById(
+  uid: string,
+): Promise<Organizacao | null> {
+  const snapshot = await getDoc(
+    doc(getDb(), COLLECTIONS.organizadores, uid),
+  );
+  return snapshot.exists() ? toOrganizador(snapshot) : null;
+}
+
+/** Busca pública do organizador pelo slug usado em /pacotes/[slug]. */
+export async function getOrganizadorBySlug(
+  slug: string,
+): Promise<Organizacao | null> {
+  const normalizado = slug.trim().toLowerCase();
+  if (!normalizado) {
+    return null;
+  }
+
+  const snapshot = await getDocs(
+    query(
+      collection(getDb(), COLLECTIONS.organizadores),
+      where("slug", "==", normalizado),
+      limit(1),
+    ),
+  );
+
+  return snapshot.empty ? null : toOrganizador(snapshot.docs[0]);
+}
+
+/** Lista pública dos organizadores (nome da agência no catálogo geral). */
+export async function listOrganizadores(): Promise<Organizacao[]> {
+  const snapshot = await getDocs(
+    collection(getDb(), COLLECTIONS.organizadores),
+  );
+  return snapshot.docs.map(toOrganizador);
+}
+
+export function subscribeOrganizador(
+  uid: string,
+  onData: (organizador: Organizacao | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(getDb(), COLLECTIONS.organizadores, uid),
+    (snapshot) => onData(snapshot.exists() ? toOrganizador(snapshot) : null),
+    (error) => onError?.(error),
+  );
+}
+
+/** Atualiza o perfil do organizador logado (ex.: nome da agência). */
+export async function updateOrganizador(
+  uid: string,
+  changes: Partial<Pick<Organizacao, "nomeAgencia" | "nome" | "fotoUrl">>,
+): Promise<void> {
+  await updateDoc(doc(getDb(), COLLECTIONS.organizadores, uid), {
+    ...changes,
+    atualizadoEm: serverTimestamp(),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -440,6 +605,7 @@ async function getReservasSnapshots(excursaoId: string | null) {
 
 export async function createExcursao(
   input: ExcursaoInput,
+  organizadorId: string,
 ): Promise<string> {
   const db = getDb();
   const reference = doc(collection(db, COLLECTIONS.excursoes));
@@ -447,6 +613,7 @@ export async function createExcursao(
   const batch = writeBatch(db);
   batch.set(reference, {
     ...input,
+    organizadorId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -455,8 +622,13 @@ export async function createExcursao(
   return reference.id;
 }
 
+/**
+ * Leitura de excursão. Quando `organizadorId` é informado (área administrativa),
+ * devolve `null` se a excursão pertencer a outro organizador.
+ */
 export async function getExcursao(
   excursaoId: string,
+  organizadorId?: string | null,
 ): Promise<Excursao | null> {
   const snapshot = await getDoc(
     doc(getDb(), COLLECTIONS.excursoes, excursaoId),
@@ -466,17 +638,36 @@ export async function getExcursao(
     return null;
   }
 
-  return toExcursao(snapshot);
+  const excursao = toExcursao(snapshot);
+  if (organizadorId && excursao.organizadorId !== organizadorId) {
+    return null;
+  }
+
+  return excursao;
 }
 
+/**
+ * Lista excursões. Quando `organizadorId` é informado, filtra apenas as
+ * excursões daquele organizador (isolamento multi-tenant); sem ele, lê todas
+ * (catálogo público geral).
+ */
 export async function listExcursoes(
   options: { limite?: number; tipoViagem?: TipoViagem } = {},
+  organizadorId?: string | null,
 ): Promise<Excursao[]> {
   const { limite = 50, tipoViagem } = options;
   const collectionRef = collection(getDb(), COLLECTIONS.excursoes);
-  const listQuery = tipoViagem
-    ? query(collectionRef, where("tipoViagem", "==", tipoViagem))
-    : query(collectionRef);
+
+  const filtros: ReturnType<typeof where>[] = [];
+  if (tipoViagem) {
+    filtros.push(where("tipoViagem", "==", tipoViagem));
+  }
+  if (organizadorId) {
+    filtros.push(where("organizadorId", "==", organizadorId));
+  }
+
+  const listQuery =
+    filtros.length > 0 ? query(collectionRef, ...filtros) : collectionRef;
 
   const snapshot = await getDocs(listQuery);
 
@@ -547,6 +738,7 @@ export async function deleteExcursao(excursaoId: string): Promise<void> {
 
 export async function createPassageiro(
   input: PassageiroInput,
+  organizadorId: string,
 ): Promise<string> {
   const db = getDb();
   const reference = doc(collection(db, COLLECTIONS.passageiros));
@@ -554,6 +746,7 @@ export async function createPassageiro(
 
   batch.set(reference, {
     ...input,
+    organizadorId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -567,10 +760,11 @@ export type ReservaSemVinculo = Omit<
   "excursaoId" | "passageiroId"
 >;
 
-/** Cria passageiro e reserva padrão de forma atômica. */
+/** Cria passageiro e reserva padrão de forma atômica, no tenant do organizador. */
 export async function createPassageiroComReserva(
   passageiro: PassageiroInput,
   reserva: ReservaSemVinculo,
+  organizadorId: string,
 ): Promise<{ passageiroId: string; reservaId: string }> {
   const db = getDb();
   const passageiroRef = doc(collection(db, COLLECTIONS.passageiros));
@@ -579,11 +773,13 @@ export async function createPassageiroComReserva(
 
   batch.set(passageiroRef, {
     ...passageiro,
+    organizadorId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
   batch.set(reservaRef, {
     ...reserva,
+    organizadorId,
     excursaoId: passageiro.excursaoId,
     passageiroId: passageiroRef.id,
     createdAt: serverTimestamp(),
@@ -600,11 +796,13 @@ export async function createPassageiroComReserva(
 /**
  * Leitura direta de passageiros. Use `null` para carregar todos (painel) —
  * útil como fallback quando o `onSnapshot` demora a conectar em rede móvel.
+ * Quando `organizadorId` é informado, filtra pelo tenant.
  */
 export async function listPassageiros(
   excursaoId: string | null,
+  organizadorId?: string | null,
 ): Promise<Passageiro[]> {
-  const snapshot = await getPassageirosSnapshots(excursaoId);
+  const snapshot = await getPassageirosSnapshots(excursaoId, organizadorId);
 
   return snapshot.docs
     .map(toPassageiro)
@@ -694,13 +892,17 @@ export async function deletePassageiro(passageiroId: string): Promise<void> {
 /*                                  Reservas                                  */
 /* -------------------------------------------------------------------------- */
 
-export async function createReserva(input: ReservaInput): Promise<string> {
+export async function createReserva(
+  input: ReservaInput,
+  organizadorId: string,
+): Promise<string> {
   const db = getDb();
   const reference = doc(collection(db, COLLECTIONS.reservas));
   const batch = writeBatch(db);
 
   batch.set(reference, {
     ...input,
+    organizadorId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -709,11 +911,15 @@ export async function createReserva(input: ReservaInput): Promise<string> {
   return reference.id;
 }
 
-/** Leitura direta de reservas. Use `null` para carregar todas (painel). */
+/**
+ * Leitura direta de reservas. Use `null` para carregar todas (painel).
+ * Quando `organizadorId` é informado, filtra pelo tenant.
+ */
 export async function listReservas(
   excursaoId: string | null,
+  organizadorId?: string | null,
 ): Promise<Reserva[]> {
-  const snapshot = await getReservasSnapshots(excursaoId);
+  const snapshot = await getReservasSnapshots(excursaoId, organizadorId);
 
   return snapshot.docs
     .map(toReserva)
@@ -877,9 +1083,10 @@ export async function registrarPreCadastro(
   }
 
   const db = getDb();
+  const organizadorId = excursao.organizadorId;
   const [existentes, reservasAtuais] = await Promise.all([
-    listPassageiros(excursao.id),
-    listReservas(excursao.id),
+    listPassageiros(excursao.id, organizadorId),
+    listReservas(excursao.id, organizadorId),
   ]);
 
   const usados = new Set<string>();
@@ -942,6 +1149,7 @@ export async function registrarPreCadastro(
       entrada.observacoes.trim() || existente?.observacoes || "";
 
     const dadosPassageiro = {
+      organizadorId,
       excursaoId: excursao.id,
       nome,
       cpf,
@@ -971,6 +1179,7 @@ export async function registrarPreCadastro(
 
     passageirosResultado.push({
       id: passageiroRef.id,
+      organizadorId,
       excursaoId: excursao.id,
       nome,
       cpf,
@@ -1056,6 +1265,7 @@ export async function registrarPreCadastro(
           : "Criança de colo sem cobrança.";
 
       batch.set(reservaRef, {
+        organizadorId,
         excursaoId: excursao.id,
         passageiroId: passageiroRef.id,
         statusPagamento: "pendente",
@@ -1074,6 +1284,7 @@ export async function registrarPreCadastro(
 
       reservasResultado.push({
         id: reservaRef.id,
+        organizadorId,
         excursaoId: excursao.id,
         passageiroId: passageiroRef.id,
         statusPagamento: "pendente",
@@ -1113,9 +1324,15 @@ export async function registrarPreCadastro(
 export function subscribeExcursoes(
   onData: (excursoes: Excursao[]) => void,
   onError?: (error: Error) => void,
+  organizadorId?: string | null,
 ): Unsubscribe {
+  const collectionRef = collection(getDb(), COLLECTIONS.excursoes);
+  const listQuery = organizadorId
+    ? query(collectionRef, where("organizadorId", "==", organizadorId))
+    : collectionRef;
+
   return onSnapshot(
-    query(collection(getDb(), COLLECTIONS.excursoes)),
+    listQuery,
     (snapshot) => {
       onData(
         snapshot.docs
@@ -1133,11 +1350,19 @@ export function subscribeExcursao(
   excursaoId: string,
   onData: (excursao: Excursao | null) => void,
   onError?: (error: Error) => void,
+  organizadorId?: string | null,
 ): Unsubscribe {
   return onSnapshot(
     doc(getDb(), COLLECTIONS.excursoes, excursaoId),
     (snapshot) => {
-      onData(snapshot.exists() ? toExcursao(snapshot) : null);
+      const excursao = snapshot.exists() ? toExcursao(snapshot) : null;
+      // Isolamento: na área administrativa, excursão de outro tenant é
+      // tratada como "não encontrada".
+      if (excursao && organizadorId && excursao.organizadorId !== organizadorId) {
+        onData(null);
+        return;
+      }
+      onData(excursao);
     },
     (error) => onError?.(error),
   );
@@ -1147,11 +1372,18 @@ export function subscribePassageiros(
   excursaoId: string | null,
   onData: (passageiros: Passageiro[]) => void,
   onError?: (error: Error) => void,
+  organizadorId?: string | null,
 ): Unsubscribe {
   const collectionRef = collection(getDb(), COLLECTIONS.passageiros);
-  const listQuery = excursaoId
-    ? query(collectionRef, where("excursaoId", "==", excursaoId))
-    : query(collectionRef);
+  const filtros: ReturnType<typeof where>[] = [];
+  if (excursaoId) {
+    filtros.push(where("excursaoId", "==", excursaoId));
+  }
+  if (organizadorId) {
+    filtros.push(where("organizadorId", "==", organizadorId));
+  }
+  const listQuery =
+    filtros.length > 0 ? query(collectionRef, ...filtros) : collectionRef;
 
   return onSnapshot(
     listQuery,
@@ -1170,11 +1402,18 @@ export function subscribeReservas(
   excursaoId: string | null,
   onData: (reservas: Reserva[]) => void,
   onError?: (error: Error) => void,
+  organizadorId?: string | null,
 ): Unsubscribe {
   const collectionRef = collection(getDb(), COLLECTIONS.reservas);
-  const listQuery = excursaoId
-    ? query(collectionRef, where("excursaoId", "==", excursaoId))
-    : query(collectionRef);
+  const filtros: ReturnType<typeof where>[] = [];
+  if (excursaoId) {
+    filtros.push(where("excursaoId", "==", excursaoId));
+  }
+  if (organizadorId) {
+    filtros.push(where("organizadorId", "==", organizadorId));
+  }
+  const listQuery =
+    filtros.length > 0 ? query(collectionRef, ...filtros) : collectionRef;
 
   return onSnapshot(
     listQuery,
@@ -1355,6 +1594,7 @@ function addDays(days: number): string {
  */
 export async function seedExcursaoTeste(
   tipoViagem: TipoViagem = "pernoite",
+  organizadorId: string = "",
 ): Promise<ResultadoSeed> {
   const db = getDb();
   const pernoite = tipoViagem === "pernoite";
@@ -1626,6 +1866,7 @@ export async function seedExcursaoTeste(
 
   batch.set(excursaoRef, {
     ...excursaoInput,
+    organizadorId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -1643,6 +1884,7 @@ export async function seedExcursaoTeste(
       passageiro.tipoPassageiro === "pagante" ? passageiro.poltrona : null;
 
     batch.set(passageiroRef, {
+      organizadorId,
       excursaoId: excursaoRef.id,
       nome: passageiro.nome,
       cpf: passageiro.cpf,
@@ -1661,6 +1903,7 @@ export async function seedExcursaoTeste(
 
     const reservaRef = doc(collection(db, COLLECTIONS.reservas));
     batch.set(reservaRef, {
+      organizadorId,
       excursaoId: excursaoRef.id,
       passageiroId: passageiroRef.id,
       statusPagamento: passageiro.financeiro.statusPagamento,
