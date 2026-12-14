@@ -37,6 +37,7 @@ import {
   type Passageiro,
   type PassageiroInput,
   type PontoEmbarque,
+  type PontoEmbarqueSalvo,
   type Quarto,
   type Reserva,
   type ReservaInput,

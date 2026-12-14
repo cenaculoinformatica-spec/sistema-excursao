@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, CircleCheck, Landmark, LoaderCircle, Save, Wallet, X } from "lucide-react";
 
@@ -101,6 +101,8 @@ export function ConfigPagamentoModal({
   const [salvando, setSalvando] = useState(false);
   const [salvo, setSalvo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  /** Referência ao corpo rolável do modal para fazer scroll ao topo ao exibir erros. */
+  const corpoRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -140,23 +142,33 @@ export function ConfigPagamentoModal({
     setForm((atual) => ({ ...atual, [campo]: valor }));
   }
 
+  /** Rola o corpo do modal para o topo para garantir que o erro fique visível. */
+  const rolarParaTopo = useCallback(() => {
+    if (corpoRef.current) {
+      corpoRef.current.scrollTop = 0;
+    }
+  }, []);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErro(null);
 
     if (form.pixAtivo && !form.pixChave?.trim()) {
       setErro("Informe a chave PIX que os passageiros devem usar.");
+      rolarParaTopo();
       return;
     }
 
     if (form.linkPagamentoAtivo && !normalizarUrlPagamento(form.linkPagamentoUrl)) {
       setErro("Informe a URL do link de pagamento (ex.: Mercado Pago, PagSeguro).");
+      rolarParaTopo();
       return;
     }
 
     const whatsapp = apenasDigitos(form.whatsappComprovante ?? "");
     if (form.whatsappComprovante?.trim() && whatsapp.length < 10) {
       setErro("Informe o WhatsApp com DDD (somente números, ex.: 5199999999).");
+      rolarParaTopo();
       return;
     }
 
@@ -168,11 +180,10 @@ export function ConfigPagamentoModal({
       onSalvo?.(config);
       setSalvo(true);
     } catch (error) {
-      setErro(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível salvar as formas de pagamento.",
-      );
+      const mensagem =
+        error instanceof Error ? error.message : "Não foi possível salvar as formas de pagamento.";
+      setErro(mensagem);
+      rolarParaTopo();
     } finally {
       setSalvando(false);
     }
@@ -219,8 +230,8 @@ export function ConfigPagamentoModal({
         </div>
 
         {/* Corpo rolável */}
-        <div className="overflow-y-auto flex-1 min-h-0 px-6 py-5">
-          <form onSubmit={handleSubmit} className="space-y-6">
+        <div ref={corpoRef} className="overflow-y-auto flex-1 min-h-0 px-6 py-5">
+          <form id="form-config-pagamento" onSubmit={handleSubmit} className="space-y-6">
             {erro ? (
               <div
                 role="alert"
@@ -422,30 +433,41 @@ export function ConfigPagamentoModal({
 
         {/* Rodapé fixo com Cancelar e Salvar (sempre acessíveis) */}
         <div
-          className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end shrink-0 px-6 py-4 dark:border-white/10 dark:bg-slate-900/80"
+          className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:flex-col-reverse sm:items-end sm:justify-end shrink-0 px-6 py-4 dark:border-white/10 dark:bg-slate-900/80"
         >
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={salvando}
-            className={btnSecondary}
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={salvando || salvo}
-            className={btnPrimary}
-          >
-            {salvando ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : salvo ? (
-              <Check className="size-4" />
-            ) : (
-              <Save className="size-4" />
-            )}
-            {salvo ? "Salvo!" : "Salvar formas de pagamento"}
-          </button>
+          {erro ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-200 w-full sm:w-auto"
+            >
+              {erro}
+            </div>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={salvando}
+              className={btnSecondary}
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              form="form-config-pagamento"
+              disabled={salvando || salvo}
+              className={btnPrimary}
+            >
+              {salvando ? (
+                <LoaderCircle className="size-4 animate-spin" />
+              ) : salvo ? (
+                <Check className="size-4" />
+              ) : (
+                <Save className="size-4" />
+              )}
+              {salvo ? "Salvo!" : "Salvar formas de pagamento"}
+            </button>
+          </div>
         </div>
       </div>
     </div>,

@@ -119,8 +119,20 @@ export interface Organizacao {
   slug: string;
   /** Formas/condições de pagamento exibidas nas páginas públicas. */
   configPagamento?: ConfigPagamento;
+  /** Pontos de embarque padrão do organizador, reutilizáveis ao criar/editar excursões. */
+  pontosEmbarquePadrao?: PontoEmbarqueSalvo[];
   criadoEm: Timestamp | null;
   atualizadoEm: Timestamp | null;
+}
+
+/** Ponto de embarque salvo pelo organizador, para reuso em múltiplas excursões. */
+export interface PontoEmbarqueSalvo {
+  id: string;
+  nome: string;
+  /** Referência/localização opcional (ex.: "Em frente à rodoviária"). */
+  referencia?: string;
+  /** Horário padrão sugerido (HH:mm), preenchido ao aplicar o ponto em uma excursão. */
+  horarioPadrao?: string;
 }
 
 /** Ponto de embarque configurado dentro de uma excursão. */
