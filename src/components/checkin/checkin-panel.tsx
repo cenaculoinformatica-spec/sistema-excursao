@@ -349,7 +349,7 @@ export function CheckinPanel({
         setResultadoQr({
           tipo: "invalido",
           motivo:
-            "Ticket não encontrado. Confira se o QR Code é de uma passagem da Rota Certa.",
+            "Ticket não encontrado. Confira se o QR Code é de uma passagem do VamoJunto.",
         });
         return;
       }

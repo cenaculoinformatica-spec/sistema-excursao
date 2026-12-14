@@ -484,7 +484,7 @@ export function ExcursaoFormModal({
     );
 
     await compartilharLink({
-      titulo: `${criada.titulo} — Rota Certa`,
+      titulo: `${criada.titulo} — VamoJunto`,
       texto: `${data} · ${formatCurrency(criada.valorPassagem)} por pessoa`,
       url: urlPublica,
     });

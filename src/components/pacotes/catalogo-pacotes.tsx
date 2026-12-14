@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { btnPrimary, btnSecondary } from "@/components/admin/ui";
+import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 import { useCatalogoPacotes } from "@/hooks/use-catalogo-pacotes";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
@@ -32,7 +33,7 @@ export function CatalogoPacotes({
   const { pacotes, organizador, vagasProntas, carregando, erro } =
     useCatalogoPacotes(organizadorSlug ?? null);
 
-  const nomeAgencia = organizador?.nomeAgencia ?? "Rota Certa";
+  const nomeAgencia = organizador?.nomeAgencia ?? "VamoJunto";
   const catalogoExclusivo = Boolean(organizadorSlug);
 
   return (
@@ -299,8 +300,15 @@ export function CatalogoPacotes({
         )}
       </main>
 
-      <footer className="mx-auto w-full max-w-6xl px-4 pb-6 text-xs text-slate-400 sm:px-6 dark:text-slate-500">
+      <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 pb-6 text-xs text-slate-400 sm:px-6 dark:text-slate-500">
         <p>{nomeAgencia} · Catálogo público de pacotes</p>
+        <p className="flex items-center gap-1.5">
+          <LogoVamojunto altura={16} />
+          <span>
+            Desenvolvido com <strong className="font-semibold">VamoJunto</strong>{" "}
+            • Gestão de Excursões
+          </span>
+        </p>
       </footer>
     </div>
   );

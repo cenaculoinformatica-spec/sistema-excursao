@@ -7,7 +7,7 @@ import { CheckinPanel } from "@/components/checkin/checkin-panel";
 // tempo real; não há uma versão estática para pré-renderizar.
 // Sem `instant = false` para compatibilidade com Netlify (requer cacheComponents experimental).
 export const metadata: Metadata = {
-  title: "Check-in de embarque — Rota Certa",
+  title: "Check-in de embarque — VamoJunto",
   description:
     "Confirme o embarque dos passageiros na ida e na volta, com filtros por ponto, tipo, busca rápida e validação por QR Code.",
 };

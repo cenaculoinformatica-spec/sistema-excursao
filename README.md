@@ -1,4 +1,4 @@
-# Rota Certa — Sistema de Excursões
+# VamoJunto — Sistema de Excursões
 
 Base de projeto em **Next.js (App Router) + TypeScript + Tailwind CSS** para
 gestão de excursões, passageiros e reservas, usando **Firebase Firestore** com

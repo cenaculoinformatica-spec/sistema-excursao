@@ -11,7 +11,9 @@ import {
   Check,
   CircleDollarSign,
   Copy,
+  LoaderCircle,
   MapPin,
+  MessageCircle,
   Pencil,
   Plus,
   Search,
@@ -70,6 +72,10 @@ export function AdminDashboard() {
   const [excluirModal, setExcluirModal] = useState<Excursao | null>(null);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const [linkCopiado, setLinkCopiado] = useState(false);
+  /** ID da excursão cujo link está sendo compartilhado (feedback de carregamento). */
+  const [compartilhandoId, setCompartilhandoId] = useState<string | null>(null);
+  /** ID da excursão cujo link foi copiado (feedback visual "Link copiado!"). */
+  const [linkCopiadoId, setLinkCopiadoId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!linkCopiado) {
@@ -165,11 +171,92 @@ export function AdminDashboard() {
     const url = `${window.location.origin}${urlPacotes}`;
 
     await compartilharLink({
-      titulo: `Pacotes de excursão — ${organizador?.nomeAgencia ?? "Rota Certa"}`,
+      titulo: `Pacotes de excursão — ${organizador?.nomeAgencia ?? "VamoJunto"}`,
       texto:
         "Confira as excursões disponíveis, com datas, valores e vagas atualizadas.",
       url,
     });
+  }
+
+  useEffect(() => {
+    if (!linkCopiadoId) {
+      return;
+    }
+    const timer = window.setTimeout(() => setLinkCopiadoId(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [linkCopiadoId]);
+
+  /**
+   * Compartilha uma excursão individual da página /reserva/[slug].
+   * Tenta o compartilhamento nativo (`navigator.share`); se não estiver
+   * disponível ou falhar, copia a URL para a área de transferência e exibe
+   * feedback visual no próprio botão.
+   */
+  async function handleCompartilharExcursao(excursao: Excursao) {
+    const url = `${window.location.origin}/reserva/${excursao.slug}`;
+    const texto = [
+      `${excursao.titulo} — ${excursao.destino}`,
+      formatDateRange(
+        excursao.dataSaida,
+        excursao.dataRetorno,
+        excursao.horarioSaida,
+        excursao.horarioRetorno,
+      ),
+      `${formatCurrency(excursao.valorPassagem)} por pessoa`,
+      url,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    setCompartilhandoId(excursao.id);
+    setErroAcao(null);
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.share === "function"
+      ) {
+        try {
+          await navigator.share({ title: excursao.titulo, text: texto, url });
+          return;
+        } catch {
+          // Usuário cancelou ou falhou: cai no clipboard abaixo.
+        }
+      }
+      // Fallback: copia a URL para a área de transferência.
+      await copiarTexto(url);
+      setLinkCopiadoId(excursao.id);
+    } catch (error) {
+      setErroAcao(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível compartilhar a excursão.",
+      );
+    } finally {
+      setCompartilhandoId(null);
+    }
+  }
+
+  /** Abre o WhatsApp com a mensagem da excursão pronta para enviar. */
+  function handleWhatsAppExcursao(excursao: Excursao) {
+    const url = `${window.location.origin}/reserva/${excursao.slug}`;
+    const texto = [
+      `${excursao.titulo} — ${excursao.destino}`,
+      formatDateRange(
+        excursao.dataSaida,
+        excursao.dataRetorno,
+        excursao.horarioSaida,
+        excursao.horarioRetorno,
+      ),
+      `${formatCurrency(excursao.valorPassagem)} por pessoa`,
+      url,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(texto)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
   }
 
   // A exclusão acontece no ExcluirExcursaoModal (confirmação explícita com
@@ -530,6 +617,40 @@ export function AdminDashboard() {
                     title="Editar excursão"
                   >
                     <Pencil className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCompartilharExcursao(excursao)}
+                    disabled={compartilhandoId === excursao.id}
+                    className={`rounded-xl border p-2.5 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 ${
+                      compartilhandoId === excursao.id
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
+                        : linkCopiadoId === excursao.id
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-400/10 dark:text-emerald-300"
+                          : "border-slate-300 text-slate-600 dark:border-white/15 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-slate-900"
+                    }`}
+                    aria-label={`Compartilhar ${excursao.titulo}`}
+                    title="Compartilhar link da excursão"
+                  >
+                    {compartilhandoId === excursao.id ? (
+                      <LoaderCircle className="size-4 animate-spin" />
+                    ) : linkCopiadoId === excursao.id ? (
+                      <Check className="size-4 text-emerald-600" />
+                    ) : (
+                      <Share2 className="size-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleWhatsAppExcursao(excursao);
+                    }}
+                    className="rounded-xl border p-2.5 transition hover:bg-slate-50 dark:border-white/15 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-slate-900"
+                    aria-label={`Enviar ${excursao.titulo} pelo WhatsApp`}
+                    title="Enviar pelo WhatsApp"
+                  >
+                    <MessageCircle className="size-4" />
                   </button>
                   <button
                     type="button"

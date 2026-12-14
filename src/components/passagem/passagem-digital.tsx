@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { nomePonto, nomeQuarto } from "@/lib/admin";
+import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 import { CardPagamentoSaldo } from "@/components/pagamento/pagamento-publico";
 import { temPagamentoOnline } from "@/lib/pagamento";
 import { formatCurrency, formatDateRange } from "@/lib/format";
@@ -321,7 +322,7 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-lg font-black tracking-wide">
               <BusFront className="size-6" />
-              {(organizador?.nomeAgencia ?? "ROTA CERTA").toUpperCase()}
+              {(organizador?.nomeAgencia ?? "VAMOJUNTO").toUpperCase()}
             </p>
             <span className="rounded-full bg-white/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.14em]">
               Passagem digital
@@ -468,13 +469,21 @@ export function PassagemDigital({ reservaId }: { reservaId: string }) {
         <div className="border-t border-slate-100 bg-slate-50 px-6 py-3 text-center dark:border-white/5 dark:bg-white/[0.03]">
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
             Bilhete nº {codigoBilhete(reserva.id)} ·{" "}
-            {organizador?.nomeAgencia ?? "Rota Certa"}
+            {organizador?.nomeAgencia ?? "VamoJunto"}
           </p>
         </div>
       </main>
 
       <p className="no-print mx-auto mt-4 max-w-md text-center text-xs text-slate-500 dark:text-slate-400">
         Em caso de dúvida, fale com a organização da excursão pelo WhatsApp.
+      </p>
+
+      <p className="no-print mx-auto mt-2 flex max-w-md items-center justify-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+        <LogoVamojunto altura={14} />
+        <span>
+          Desenvolvido com <strong className="font-semibold">VamoJunto</strong> •
+          Gestão de Excursões
+        </span>
       </p>
     </div>
   );

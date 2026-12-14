@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowUpRight,
-  BusFront,
   Check,
   Copy,
   LayoutDashboard,
@@ -20,6 +19,7 @@ import {
 import { useAuth } from "@/components/auth/auth-provider";
 import { ConfigPagamentoModal } from "@/components/admin/config-pagamento-modal";
 import { inputClass } from "@/components/admin/ui";
+import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 import { copiarTexto } from "@/lib/share";
 import { updateOrganizador } from "@/services/firestore";
 import type { ConfigPagamento } from "@/types";
@@ -62,9 +62,7 @@ export function AdminHeader() {
     return (
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl print:hidden dark:border-white/10 dark:bg-slate-950/80">
         <div className="mx-auto flex w-full max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
-          <span className="grid size-10 place-items-center rounded-xl bg-orange-600 text-white shadow-lg shadow-orange-600/25">
-            <BusFront className="size-5" />
-          </span>
+          <LogoVamojunto altura={40} />
           <LoaderCircle className="size-4 animate-spin text-slate-400" />
         </div>
       </header>
@@ -116,16 +114,14 @@ export function AdminHeader() {
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl print:hidden dark:border-white/10 dark:bg-slate-950/80">
       <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-xl bg-orange-600 text-white shadow-lg shadow-orange-600/25">
-            <BusFront className="size-5" />
-          </span>
+          <LogoVamojunto altura={40} />
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-orange-600 dark:text-orange-400">
-              {organizador.nomeAgencia}
+              VamoJunto
             </p>
             <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-950 dark:text-white">
               <LayoutDashboard className="size-3.5 text-slate-400" />
-              Painel administrativo
+              {organizador.nomeAgencia} · Painel administrativo
             </p>
           </div>
         </div>

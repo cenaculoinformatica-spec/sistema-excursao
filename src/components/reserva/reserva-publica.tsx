@@ -44,6 +44,7 @@ import {
   CardPagamentoConfirmacao,
   FormasPagamentoBloco,
 } from "@/components/pagamento/pagamento-publico";
+import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 import { useReservaPublica } from "@/hooks/use-reserva-publica";
 import { calcularIdade, novoId } from "@/lib/admin";
 import { isFirebaseConfigured } from "@/lib/firebase";
@@ -141,7 +142,7 @@ export function ReservaPublica({ slug }: { slug: string }) {
     atualizarVagas,
   } = useReservaPublica(slug);
 
-  const nomeAgencia = organizador?.nomeAgencia ?? "Rota Certa";
+  const nomeAgencia = organizador?.nomeAgencia ?? "VamoJunto";
   const linkPacotes = organizador ? `/pacotes/${organizador.slug}` : "/pacotes";
 
   const [formulario, setFormulario] =
@@ -851,8 +852,15 @@ export function ReservaPublica({ slug }: { slug: string }) {
         ) : null}
       </main>
 
-      <footer className="mx-auto w-full max-w-5xl px-4 pb-6 text-xs text-slate-400 sm:px-6 dark:text-slate-500">
+      <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 pb-6 text-xs text-slate-400 sm:px-6 dark:text-slate-500">
         <p>{nomeAgencia} · Pré-cadastro de excursões</p>
+        <p className="flex items-center gap-1.5">
+          <LogoVamojunto altura={16} />
+          <span>
+            Desenvolvido com <strong className="font-semibold">VamoJunto</strong>{" "}
+            • Gestão de Excursões
+          </span>
+        </p>
       </footer>
     </div>
   );

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { LoginPanel } from "@/components/auth/login-panel";
 
 export const metadata: Metadata = {
-  title: "Login — Rota Certa",
+  title: "Login — VamoJunto",
   description:
     "Acesse o painel do organizador com a sua conta Google. Cada conta gerencia apenas suas próprias excursões.",
 };

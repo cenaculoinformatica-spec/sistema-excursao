@@ -5,7 +5,7 @@ import { AdminHeader } from "@/components/admin/admin-header";
 import { GuardaAdmin } from "@/components/auth/guarda-admin";
 
 export const metadata: Metadata = {
-  title: "Painel administrativo — Rota Certa",
+  title: "Painel administrativo — VamoJunto",
   description:
     "Gerencie excursões, passageiros, pagamentos, poltronas e listas oficiais do seu organizador.",
 };

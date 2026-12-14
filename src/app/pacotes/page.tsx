@@ -5,7 +5,7 @@ import { CatalogoPacotes } from "@/components/pacotes/catalogo-pacotes";
 // As excursões são carregadas do Firestore no cliente.
 // Sem `instant = false` para compatibilidade com Netlify (requer cacheComponents experimental).
 export const metadata: Metadata = {
-  title: "Catálogo de pacotes — Rota Certa",
+  title: "Catálogo de pacotes — VamoJunto",
   description:
     "Cada organizador publica um catálogo exclusivo no formato /pacotes/nome-da-agencia. Acesse pelo link enviado pelo organizador.",
 };

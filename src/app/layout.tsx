@@ -15,9 +15,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rota Certa — Gestão de Excursões",
+  title: "VamoJunto - Gestão de Excursões",
   description:
-    "Base Next.js para gerenciar excursões, passageiros, quartos, pontos de embarque e reservas com Firestore.",
+    "VamoJunto: gerencie excursões, passageiros, quartos, pontos de embarque e reservas com Firestore, com isolamento por organizador.",
 };
 
 // Props explícitas em vez de LayoutProps<"/">: o tipo global é gerado em

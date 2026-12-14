@@ -1,11 +1,12 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
-  BusFront,
   LayoutDashboard,
   Package,
   ShieldCheck,
 } from "lucide-react";
+
+import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 
 // Landing pública: sem modo demo — o painel exige login com Google e o
 // catálogo público fica em /pacotes.
@@ -23,15 +24,13 @@ export default function Home() {
 
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-6">
         <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-2xl bg-orange-600 text-white shadow-lg shadow-orange-600/25">
-            <BusFront className="size-6" />
-          </span>
+          <LogoVamojunto altura={44} />
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-orange-600 dark:text-orange-400">
               Excursões
             </p>
             <p className="text-base font-semibold text-slate-950 dark:text-white">
-              Rota Certa
+              VamoJunto
             </p>
           </div>
         </div>

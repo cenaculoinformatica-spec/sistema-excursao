@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BusFront, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { mensagemErroAuth, useAuth } from "@/components/auth/auth-provider";
+import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 
 /** Só aceita redirects internos (evita open redirect). */
 function redirectSeguro(valor: string | null): string {
@@ -79,15 +80,13 @@ export function LoginPanel({ redirect }: { redirect?: string | null }) {
       <div className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-md rounded-3xl border border-slate-200/80 bg-white/80 p-8 shadow-xl backdrop-blur dark:border-white/10 dark:bg-slate-900/80">
           <div className="flex items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-2xl bg-orange-600 text-white shadow-lg shadow-orange-600/25">
-              <BusFront className="size-6" />
-            </span>
+            <LogoVamojunto altura={48} />
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-orange-600 dark:text-orange-400">
                 Excursões
               </p>
               <p className="text-lg font-semibold text-slate-950 dark:text-white">
-                Rota Certa
+                VamoJunto
               </p>
             </div>
           </div>

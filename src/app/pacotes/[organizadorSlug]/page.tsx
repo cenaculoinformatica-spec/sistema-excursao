@@ -5,7 +5,7 @@ import { CatalogoPacotes } from "@/components/pacotes/catalogo-pacotes";
 // Catálogo público exclusivo de um organizador: /pacotes/[organizadorSlug].
 // Sem `instant = false` para compatibilidade com Netlify (requer cacheComponents experimental).
 export const metadata: Metadata = {
-  title: "Pacotes da agência — Rota Certa",
+  title: "Pacotes da agência — VamoJunto",
   description:
     "Confira as excursões publicadas por esta agência, com datas, valores e vagas atualizadas.",
 };
