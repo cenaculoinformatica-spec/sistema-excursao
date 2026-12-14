@@ -26,6 +26,9 @@ export const STATUS_PAGAMENTO = [
 ] as const;
 export type StatusPagamento = (typeof STATUS_PAGAMENTO)[number];
 
+export const STATUS_RESERVA = ["ativa", "cancelada"] as const;
+export type StatusReserva = (typeof STATUS_RESERVA)[number];
+
 export const TIPO_VIAGEM_LABEL: Record<TipoViagem, string> = {
   bate_volta: "Bate e volta",
   pernoite: "Pernoite",
@@ -52,6 +55,11 @@ export const STATUS_PAGAMENTO_LABEL: Record<StatusPagamento, string> = {
   pendente: "Pendente",
   sinal_pago: "Sinal pago",
   quitado: "Quitado",
+};
+
+export const STATUS_RESERVA_LABEL: Record<StatusReserva, string> = {
+  ativa: "Ativa",
+  cancelada: "Cancelada",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -210,6 +218,13 @@ export interface Reserva {
   checkinIda: boolean;
   /** Embarque confirmado na volta. */
   checkinVolta: boolean;
+  /**
+   * Status da reserva. Ausente em documentos antigos, que são tratados como
+   * "ativa" na leitura.
+   */
+  status?: StatusReserva;
+  /** Horário da última validação de embarque por QR Code (`embarcouEm`). */
+  embarcouEm?: Timestamp | null;
   /** Opcional para manter compatibilidade com reservas antigas. */
   snapshot?: ReservaSnapshot | null;
   createdAt: Timestamp | null;

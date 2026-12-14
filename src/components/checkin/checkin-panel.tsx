@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import type { Html5Qrcode } from "html5-qrcode";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,19 +16,28 @@ import {
   LoaderCircle,
   MapPin,
   Phone,
+  QrCode,
   RefreshCw,
+  ScanLine,
   Search,
   Ticket,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 
 import { inputClass } from "@/components/admin/ui";
 import { useExcursaoAdminData } from "@/hooks/use-admin-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
 import { formatCurrency, formatDateRange } from "@/lib/format";
+import { extrairTicketDoTexto } from "@/lib/passagem";
 import { apenasDigitos } from "@/lib/reserva";
-import { definirCheckin } from "@/services/firestore";
+import {
+  definirCheckin,
+  getPassageiroById,
+  getReservaById,
+  registrarEmbarquePorTicket,
+} from "@/services/firestore";
 import {
   TIPO_PASSAGEIRO_LABEL,
   type Excursao,
@@ -76,7 +86,33 @@ function chaveCheckin(reservaId: string, periodo: PeriodoCheckin): string {
   return `${reservaId}:${periodo}`;
 }
 
-export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
+/** Resultado da validação de um ticket (QR Code da passagem digital). */
+type ResultadoQr =
+  | {
+      tipo: "embarcou" | "ja_embarcado";
+      periodo: PeriodoCheckin;
+      nome: string;
+      poltrona: string;
+      saldo: number;
+      horario: string;
+    }
+  | { tipo: "invalido"; motivo: string };
+
+function formatarHora(data: Date): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(data);
+}
+
+export function CheckinPanel({
+  excursaoId,
+  ticketInicial,
+}: {
+  excursaoId: string;
+  /** Ticket vindo de `?ticket=` na URL (QR lido pela câmera nativa). */
+  ticketInicial?: string | null;
+}) {
   const {
     excursao,
     passageiros,
@@ -93,6 +129,12 @@ export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const [erroAcao, setErroAcao] = useState<string | null>(null);
   const tentativas = useRef<Record<string, number>>({});
+  const [resultadoQr, setResultadoQr] = useState<ResultadoQr | null>(null);
+  const [escaneando, setEscaneando] = useState(false);
+  const [erroScanner, setErroScanner] = useState<string | null>(null);
+  const scannerContainerRef = useRef<HTMLDivElement | null>(null);
+  const html5QrRef = useRef<Html5Qrcode | null>(null);
+  const ticketProcessadoRef = useRef<string | null>(null);
 
   const itensBase = useMemo<ItemCheckin[]>(() => {
     if (!excursao) {
@@ -280,6 +322,218 @@ export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
     }
   }
 
+  /**
+   * Valida um ticket lido do QR Code (pela URL `?ticket=` ou pela câmera):
+   * confirma o embarque no Firestore ou informa o motivo da rejeição.
+   */
+  async function validarTicket(textoLido: string) {
+    const { excursaoId: excursaoLida, ticket } =
+      extrairTicketDoTexto(textoLido);
+
+    if (!ticket) {
+      setResultadoQr({
+        tipo: "invalido",
+        motivo: "O QR Code não contém um ticket válido.",
+      });
+      return;
+    }
+
+    setErroAcao(null);
+
+    try {
+      const reserva = await getReservaById(ticket);
+
+      if (!reserva) {
+        setResultadoQr({
+          tipo: "invalido",
+          motivo:
+            "Ticket não encontrado. Confira se o QR Code é de uma passagem da Rota Certa.",
+        });
+        return;
+      }
+
+      if (excursaoLida && excursaoLida !== excursaoId) {
+        setResultadoQr({
+          tipo: "invalido",
+          motivo: "Este ticket pertence a outra excursão.",
+        });
+        return;
+      }
+
+      if (reserva.excursaoId !== excursaoId) {
+        setResultadoQr({
+          tipo: "invalido",
+          motivo: "Este ticket pertence a outra excursão.",
+        });
+        return;
+      }
+
+      if (reserva.status === "cancelada") {
+        setResultadoQr({
+          tipo: "invalido",
+          motivo: "Esta reserva foi cancelada.",
+        });
+        return;
+      }
+
+      let passageiro =
+        passageiros.find((item) => item.id === reserva.passageiroId) ?? null;
+      if (!passageiro) {
+        passageiro = await getPassageiroById(reserva.passageiroId).catch(
+          () => null,
+        );
+      }
+
+      const snapshot = reserva.snapshot ?? null;
+      const nome =
+        passageiro?.nome || snapshot?.passageiroNome || "Passageiro";
+      const tipo =
+        passageiro?.tipoPassageiro ?? snapshot?.tipoPassageiro ?? "pagante";
+      const poltrona =
+        tipo === "colo"
+          ? "COLO"
+          : passageiro?.poltrona !== null && passageiro?.poltrona !== undefined
+            ? `Poltrona ${passageiro.poltrona}`
+            : "Poltrona —";
+      const saldo = Math.max(
+        0,
+        reserva.valorBrutoAcordado - reserva.valorPago,
+      );
+
+      // Ida primeiro; se já embarcou na ida, a validação vale para a volta.
+      const periodoAlvo: PeriodoCheckin = reserva.checkinIda ? "volta" : "ida";
+      const jaEmbarcado =
+        periodoAlvo === "ida" ? reserva.checkinIda : reserva.checkinVolta;
+
+      setPeriodo(periodoAlvo);
+
+      if (!jaEmbarcado) {
+        await registrarEmbarquePorTicket(reserva.id, periodoAlvo);
+        // Reflete imediatamente na lista, sem esperar o snapshot do Firestore.
+        setOverrides((atual) => ({
+          ...atual,
+          [chaveCheckin(reserva.id, periodoAlvo)]: true,
+        }));
+        setResultadoQr({
+          tipo: "embarcou",
+          periodo: periodoAlvo,
+          nome,
+          poltrona,
+          saldo,
+          horario: formatarHora(new Date()),
+        });
+      } else {
+        const embarcouEm = reserva.embarcouEm?.toDate() ?? null;
+        setResultadoQr({
+          tipo: "ja_embarcado",
+          periodo: periodoAlvo,
+          nome,
+          poltrona,
+          saldo,
+          horario: embarcouEm
+            ? formatarHora(embarcouEm)
+            : "horário não registrado",
+        });
+      }
+    } catch (error) {
+      setResultadoQr({
+        tipo: "invalido",
+        motivo:
+          error instanceof Error
+            ? error.message
+            : "Não foi possível validar o ticket. Tente novamente.",
+      });
+    }
+  }
+
+  // Ticket vindo da URL (?ticket=...) quando a câmera nativa lê o QR da
+  // passagem digital — valida assim que a página abre.
+  useEffect(() => {
+    if (!ticketInicial || ticketProcessadoRef.current === ticketInicial) {
+      return;
+    }
+    if (!isFirebaseConfigured) {
+      return;
+    }
+    ticketProcessadoRef.current = ticketInicial;
+    void validarTicket(ticketInicial);
+    // validarTicket é redeclarada a cada render; o ref evita revalidar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticketInicial]);
+
+  async function abrirScanner() {
+    setErroScanner(null);
+    setEscaneando(true);
+    // Espera o container do leitor ser montado antes de ligar a câmera.
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
+
+    try {
+      // Import dinâmico: html5-qrcode acessa a câmera/DOM só no cliente.
+      const { Html5Qrcode } = await import("html5-qrcode");
+      const container = scannerContainerRef.current;
+      if (!container) {
+        throw new Error("Leitor de QR não inicializou.");
+      }
+      const instancia = new Html5Qrcode(container.id);
+      html5QrRef.current = instancia;
+      await instancia.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 260, height: 260 } },
+        (texto) => {
+          void fecharScanner().then(() => validarTicket(texto));
+        },
+        () => {
+          // Falhas de frame individual são esperadas; ignoramos.
+        },
+      );
+    } catch {
+      setEscaneando(false);
+      setErroScanner(
+        "Não foi possível abrir a câmera. Verifique se o navegador tem permissão de acesso à câmera e tente novamente.",
+      );
+    }
+  }
+
+  async function fecharScanner() {
+    const instancia = html5QrRef.current;
+    html5QrRef.current = null;
+    setEscaneando(false);
+    if (instancia) {
+      try {
+        await instancia.stop();
+      } catch {
+        // Câmera já estava parada.
+      }
+      try {
+        instancia.clear();
+      } catch {
+        // Container já removido.
+      }
+    }
+  }
+
+  // Libera a câmera ao desmontar o painel.
+  useEffect(() => {
+    return () => {
+      const instancia = html5QrRef.current;
+      html5QrRef.current = null;
+      if (instancia) {
+        void instancia
+          .stop()
+          .catch(() => {})
+          .finally(() => {
+            try {
+              instancia.clear();
+            } catch {
+              // ignora
+            }
+          });
+      }
+    };
+  }, []);
+
   const semFiltroAtivo =
     pontoFiltro === "todos" && tipoFiltro === "todos" && !busca.trim();
 
@@ -376,7 +630,37 @@ export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
         />
       }
     >
-      <div className="space-y-4">
+      <>
+        {escaneando ? (
+          <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 p-4">
+            <div className="mx-auto flex w-full max-w-md items-center justify-between text-white">
+              <p className="flex items-center gap-2 text-base font-bold">
+                <QrCode className="size-5 text-orange-400" />
+                Escanear QR Code
+              </p>
+              <button
+                type="button"
+                onClick={() => void fecharScanner()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-white/20"
+              >
+                <X className="size-4" />
+                Fechar
+              </button>
+            </div>
+            <div className="mx-auto mt-4 w-full max-w-md overflow-hidden rounded-2xl bg-white p-2 shadow-xl">
+              <div
+                id="leitor-qr-checkin"
+                ref={scannerContainerRef}
+                className="w-full [&>video]:w-full"
+              />
+            </div>
+            <p className="mx-auto mt-3 max-w-md text-center text-sm text-slate-300">
+              Aponte a câmera para o QR Code da passagem digital do passageiro.
+            </p>
+          </div>
+        ) : null}
+
+        <div className="space-y-4">
         <section className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-slate-900">
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -406,6 +690,15 @@ export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
               Volta
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => void abrirScanner()}
+            disabled={escaneando}
+            className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-orange-300 bg-orange-50 px-3 text-sm font-bold text-orange-700 transition hover:bg-orange-100 disabled:opacity-60 dark:border-orange-400/30 dark:bg-orange-400/10 dark:text-orange-300 dark:hover:bg-orange-400/15"
+          >
+            <ScanLine className="size-5" />
+            Escanear QR Code da passagem
+          </button>
           <p className="px-2 pt-2 text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">
             Confira e confirme o embarque na{" "}
             {periodo === "ida" ? "ida" : "volta"} da viagem.
@@ -419,6 +712,23 @@ export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
           >
             <CircleX className="mt-0.5 size-4 shrink-0" />
             <p className="leading-5">{erroAcao}</p>
+          </div>
+        ) : null}
+
+        {resultadoQr ? (
+          <ResultadoQrBanner
+            resultado={resultadoQr}
+            onFechar={() => setResultadoQr(null)}
+          />
+        ) : null}
+
+        {erroScanner ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-200"
+          >
+            <Info className="mt-0.5 size-4 shrink-0" />
+            <p className="leading-5">{erroScanner}</p>
           </div>
         ) : null}
 
@@ -535,7 +845,8 @@ export function CheckinPanel({ excursaoId }: { excursaoId: string }) {
             ))}
           </div>
         )}
-      </div>
+        </div>
+      </>
     </PaginaCheckin>
   );
 }
@@ -821,5 +1132,102 @@ function EstadoCard({
       </p>
       {acao ? <div className="mt-5">{acao}</div> : null}
     </div>
+  );
+}
+
+/** Banner de feedback da validação do QR Code (verde/âmbar/vermelho). */
+function ResultadoQrBanner({
+  resultado,
+  onFechar,
+}: {
+  resultado: ResultadoQr;
+  onFechar: () => void;
+}) {
+  if (resultado.tipo === "invalido") {
+    return (
+      <section
+        role="alert"
+        className="rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 shadow-sm dark:border-rose-400/40 dark:bg-rose-400/10"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <p className="flex items-center gap-2 text-base font-black uppercase tracking-wide text-rose-700 dark:text-rose-300">
+            <CircleX className="size-5 shrink-0" />
+            Ticket inválido
+          </p>
+          <button
+            type="button"
+            onClick={onFechar}
+            aria-label="Fechar aviso"
+            className="rounded-lg p-1 text-rose-400 transition hover:bg-rose-100 dark:hover:bg-rose-400/15"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+        <p className="mt-2 text-sm leading-6 text-rose-800 dark:text-rose-200">
+          {resultado.motivo}
+        </p>
+      </section>
+    );
+  }
+
+  const embarcou = resultado.tipo === "embarcou";
+
+  return (
+    <section
+      role="status"
+      className={`rounded-2xl border-2 p-4 shadow-sm ${
+        embarcou
+          ? "border-emerald-500 bg-emerald-50 dark:border-emerald-400/60 dark:bg-emerald-400/10"
+          : "border-amber-400 bg-amber-50 dark:border-amber-400/50 dark:bg-amber-400/10"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p
+          className={`flex items-center gap-2 text-base font-black uppercase tracking-wide ${
+            embarcou
+              ? "text-emerald-700 dark:text-emerald-300"
+              : "text-amber-700 dark:text-amber-300"
+          }`}
+        >
+          <CircleCheck className="size-5 shrink-0" />
+          {embarcou ? "Embarque confirmado!" : "Passageiro já embarcado"}
+        </p>
+        <button
+          type="button"
+          onClick={onFechar}
+          aria-label="Fechar aviso"
+          className={`rounded-lg p-1 transition ${
+            embarcou
+              ? "text-emerald-500 hover:bg-emerald-100 dark:hover:bg-emerald-400/15"
+              : "text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-400/15"
+          }`}
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+
+      <h2 className="mt-2 text-xl font-bold leading-tight text-slate-950 dark:text-white">
+        {resultado.nome}
+      </h2>
+
+      <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
+        <span className="rounded-full bg-white px-2.5 py-1 text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+          {resultado.poltrona}
+        </span>
+        <span className="rounded-full bg-white px-2.5 py-1 text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+          {resultado.periodo === "ida" ? "Ida" : "Volta"}
+        </span>
+        <span className="rounded-full bg-white px-2.5 py-1 text-slate-700 dark:bg-slate-900 dark:text-slate-200">
+          {embarcou ? "Validado" : "Já validado"} às {resultado.horario}
+        </span>
+      </div>
+
+      {resultado.saldo > 0 ? (
+        <p className="mt-3 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-100/70 px-3 py-2 text-xs font-bold text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-200">
+          <Wallet className="size-4 shrink-0" />
+          Saldo financeiro pendente: {formatCurrency(resultado.saldo)}
+        </p>
+      ) : null}
+    </section>
   );
 }

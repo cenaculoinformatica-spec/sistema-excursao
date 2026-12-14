@@ -383,6 +383,9 @@ function toReserva(snapshot: {
     observacoes: str(raw.observacoes),
     checkinIda: raw.checkinIda === true,
     checkinVolta: raw.checkinVolta === true,
+    // Documentos antigos não têm `status`: são tratados como "ativa".
+    status: raw.status === "cancelada" ? "cancelada" : "ativa",
+    embarcouEm: (raw.embarcouEm as Timestamp | null | undefined) ?? null,
     snapshot: normalizeSnapshot(raw.snapshot),
     createdAt: (raw.createdAt as Timestamp | null | undefined) ?? null,
     updatedAt: (raw.updatedAt as Timestamp | null | undefined) ?? null,
@@ -608,6 +611,17 @@ export async function listPassageiros(
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
+/** Leitura direta de um passageiro pelo ID (usada pela passagem digital). */
+export async function getPassageiroById(
+  passageiroId: string,
+): Promise<Passageiro | null> {
+  const snapshot = await getDoc(
+    doc(getDb(), COLLECTIONS.passageiros, passageiroId),
+  );
+
+  return snapshot.exists() ? toPassageiro(snapshot) : null;
+}
+
 /**
  * Conta passageiros pagantes por excursão usando agregação no servidor.
  * Diferente de `listPassageiros`, não baixa nomes, CPF ou contatos — ideal
@@ -738,6 +752,48 @@ export async function definirCheckin(
 
 export async function deleteReserva(reservaId: string): Promise<void> {
   await deleteDoc(doc(getDb(), COLLECTIONS.reservas, reservaId));
+}
+
+/** Leitura direta de uma reserva pelo ID (passagem digital / QR Code). */
+export async function getReservaById(
+  reservaId: string,
+): Promise<Reserva | null> {
+  const snapshot = await getDoc(
+    doc(getDb(), COLLECTIONS.reservas, reservaId),
+  );
+
+  return snapshot.exists() ? toReserva(snapshot) : null;
+}
+
+/** Assinatura em tempo real de uma reserva (status do embarque ao vivo). */
+export function subscribeReservaById(
+  reservaId: string,
+  onData: (reserva: Reserva | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(getDb(), COLLECTIONS.reservas, reservaId),
+    (snapshot) => onData(snapshot.exists() ? toReserva(snapshot) : null),
+    (error) => onError?.(error),
+  );
+}
+
+/**
+ * Validação de embarque por QR Code: marca o passageiro como embarcado no
+ * período informado e grava o horário em `embarcouEm`. Usa o cache offline
+ * do Firestore, então funciona mesmo sem conexão na porta do veículo.
+ */
+export async function registrarEmbarquePorTicket(
+  reservaId: string,
+  periodo: PeriodoCheckin,
+): Promise<void> {
+  const campo = periodo === "ida" ? "checkinIda" : "checkinVolta";
+
+  await updateDoc(doc(getDb(), COLLECTIONS.reservas, reservaId), {
+    [campo]: true,
+    embarcouEm: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 /* -------------------------------------------------------------------------- */

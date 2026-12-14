@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Baby,
   BedDouble,
@@ -10,7 +11,9 @@ import {
   MessageCircle,
   Pencil,
   Plus,
+  QrCode,
   Search,
+  Send,
   Trash,
   Users,
 } from "lucide-react";
@@ -18,6 +21,7 @@ import {
 import { btnPrimary, inputClass } from "@/components/admin/ui";
 import { buildWhatsAppUrl } from "@/lib/admin";
 import { formatCurrency } from "@/lib/format";
+import { buildWhatsAppPassagemUrl, linkPassagem } from "@/lib/passagem";
 import {
   deletePassageiro,
   updatePassageiro,
@@ -148,6 +152,27 @@ export function PassageirosTab({
     } finally {
       setAtualizando(null);
     }
+  }
+
+  /** Abre o WhatsApp do passageiro com a mensagem contendo o link da passagem. */
+  function enviarPassagemWhatsApp(passageiro: Passageiro, reserva: Reserva) {
+    const url = buildWhatsAppPassagemUrl({
+      telefone: passageiro.telefone,
+      nomePassageiro: passageiro.nome,
+      excursaoTitulo: excursao.titulo,
+      dataSaida: excursao.dataSaida,
+      linkPassagem: linkPassagem(reserva.id),
+    });
+
+    if (!url) {
+      setErro(
+        "Informe o telefone/WhatsApp do passageiro para enviar a passagem.",
+      );
+      return;
+    }
+
+    setErro(null);
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function handleExcluir(passageiro: Passageiro) {
@@ -505,6 +530,45 @@ export function PassageirosTab({
                             title="Telefone não informado"
                           >
                             <MessageCircle className="size-4" />
+                          </span>
+                        )}
+                        {reserva ? (
+                          <Link
+                            href={`/passagem/${reserva.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg p-2 text-orange-600 transition hover:bg-orange-50 dark:text-orange-400 dark:hover:bg-orange-400/10"
+                            title="Ver passagem digital (cartão de embarque)"
+                            aria-label={`Ver passagem digital de ${passageiro.nome}`}
+                          >
+                            <QrCode className="size-4" />
+                          </Link>
+                        ) : (
+                          <span
+                            className="cursor-not-allowed rounded-lg p-2 text-slate-300 dark:text-slate-600"
+                            title="Sem reserva vinculada"
+                          >
+                            <QrCode className="size-4" />
+                          </span>
+                        )}
+                        {reserva ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              enviarPassagemWhatsApp(passageiro, reserva)
+                            }
+                            className="rounded-lg p-2 text-green-600 transition hover:bg-green-50 dark:text-green-400 dark:hover:bg-green-400/10"
+                            title="Enviar passagem digital pelo WhatsApp"
+                            aria-label={`Enviar passagem digital de ${passageiro.nome} pelo WhatsApp`}
+                          >
+                            <Send className="size-4" />
+                          </button>
+                        ) : (
+                          <span
+                            className="cursor-not-allowed rounded-lg p-2 text-slate-300 dark:text-slate-600"
+                            title="Sem reserva vinculada"
+                          >
+                            <Send className="size-4" />
                           </span>
                         )}
                         <button

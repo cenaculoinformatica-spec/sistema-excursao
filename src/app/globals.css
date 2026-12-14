@@ -34,3 +34,21 @@ body {
   background: #fdba74;
   color: #7c2d12;
 }
+
+/* Impressão / "Salvar como PDF" da Passagem Digital: esconde ações e o
+   fundo da página, mantendo apenas o cartão de embarque com as cores. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  .passagem-card {
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

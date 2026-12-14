@@ -8,15 +8,20 @@ import { CheckinPanel } from "@/components/checkin/checkin-panel";
 export const metadata: Metadata = {
   title: "Check-in de embarque — Rota Certa",
   description:
-    "Confirme o embarque dos passageiros na ida e na volta, com filtros por ponto, tipo e busca rápida.",
+    "Confirme o embarque dos passageiros na ida e na volta, com filtros por ponto, tipo, busca rápida e validação por QR Code.",
 };
 
 export default async function CheckinPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ ticket?: string | string[] | undefined }>;
 }) {
   const { id } = await params;
+  const { ticket } = await searchParams;
+  // Quando a câmera nativa lê o QR da passagem, abre /checkin/[id]?ticket=[reservaId].
+  const ticketInicial = Array.isArray(ticket) ? ticket[0] : ticket;
 
-  return <CheckinPanel excursaoId={id} />;
+  return <CheckinPanel excursaoId={id} ticketInicial={ticketInicial ?? null} />;
 }
