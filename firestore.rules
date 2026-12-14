@@ -10,55 +10,43 @@ service cloud.firestore {
       return autenticado() && resource.data.organizadorId == request.auth.uid;
     }
 
-    // Valida campos obrigatórios comuns a passageiros e reservas na criação pública.
-    function camposObrigatoriosPreCadastro() {
+    // Pré-cadastro público (visitante sem login, CREATE): exige organizadorId
+    // não vazio e excursaoId apontando para uma excursão existente que
+    // pertence a esse mesmo organizador. Não exige campos financeiros em
+    // passageiros (esses pertencem à reserva).
+    function preCadastroPublicoValido() {
       return request.resource.data.organizadorId is string
         && request.resource.data.organizadorId != ""
         && request.resource.data.excursaoId is string
         && request.resource.data.excursaoId != ""
-        && request.resource.data.passageiroId is string
-        && request.resource.data.passageiroId != ""
-        && request.resource.data.statusPagamento is string
-        && request.resource.data.valorBrutoAcordado is number
-        && request.resource.data.valorPago is number
-        && request.resource.data.formaPagamento is string
-        && request.resource.data.parcelas is number
-        && request.resource.data.checkinIda is boolean
-        && request.resource.data.checkinVolta is boolean;
-    }
-
-    // Pré-cadastro público (visitante sem login): cria passageiros e reservas
-    // vinculados a uma excursão existente de um organizador válido.
-    function preCadastroPublicoValido() {
-      return camposObrigatoriosPreCadastro()
         && exists(/databases/$(database)/documents/excursoes/$(request.resource.data.excursaoId))
         && get(/databases/$(database)/documents/excursoes/$(request.resource.data.excursaoId)).data.organizadorId == request.resource.data.organizadorId;
     }
 
-    // Atualização pública (re-cadastro de passageiro/reserva já existente na
-    // página /reserva/[slug]): o documento não pode trocar de dono nem de
-    // excursão, e deve manter os campos obrigatórios preenchidos.
+    // Atualização pública (UPDATE, re-cadastro anônimo na /reserva/[slug]):
+    // o documento não pode trocar de dono (organizadorId) nem de excursão
+    // (excursaoId), preservando o isolamento multi-tenant.
     function atualizacaoPublicaValida() {
-      return preCadastroPublicoValido()
+      return request.resource.data.organizadorId is string
+        && request.resource.data.organizadorId != ""
+        && request.resource.data.excursaoId is string
+        && request.resource.data.excursaoId != ""
         && resource.data.organizadorId == request.resource.data.organizadorId
         && resource.data.excursaoId == request.resource.data.excursaoId;
     }
 
     // ----- Organizadores (perfil público da agência) -----
     match /organizadores/{uid} {
-      // Qualquer visitante pode ler nome/slug/config de pagamento/pontos padrão.
       allow read: if true;
-      // Criação apenas no primeiro login da própria conta Google.
       allow create: if autenticado() && request.auth.uid == uid
         && request.resource.data.uid == request.auth.uid;
-      // Atualização (nome da agência, configPagamento, pontos padrão) só pelo dono logado.
       allow update: if autenticado() && request.auth.uid == uid;
       allow delete: if false;
     }
 
     // ----- Excursões -----
     match /excursoes/{id} {
-      allow read: if true; // catálogo/reserva públicos
+      allow read: if true;
       allow create: if autenticado()
         && request.resource.data.organizadorId == request.auth.uid
         && request.resource.data.organizadorId != "";
@@ -67,26 +55,20 @@ service cloud.firestore {
 
     // ----- Passageiros -----
     match /passageiros/{id} {
-      // Leitura pública para passagem digital e pré-cadastro público.
       allow read: if true;
-      // Criação: organizador autenticado OU pré-cadastro público vinculado a excursão válida.
       allow create: if (autenticado()
           && request.resource.data.organizadorId == request.auth.uid)
         || preCadastroPublicoValido();
-      // Atualização: dono do recurso OU atualização pública (re-cadastro anônimo).
       allow update: if donoDoRecurso() || atualizacaoPublicaValida();
       allow delete: if donoDoRecurso();
     }
 
     // ----- Reservas -----
     match /reservas/{id} {
-      // Leitura pública para passagem digital / validação por QR.
       allow read: if true;
-      // Criação: organizador autenticado OU pré-cadastro público vinculado a excursão válida.
       allow create: if (autenticado()
           && request.resource.data.organizadorId == request.auth.uid)
         || preCadastroPublicoValido();
-      // Atualização: dono do recurso OU atualização pública (re-cadastro anônimo).
       allow update: if donoDoRecurso() || atualizacaoPublicaValida();
       allow delete: if donoDoRecurso();
     }

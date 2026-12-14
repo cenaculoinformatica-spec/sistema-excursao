@@ -379,6 +379,20 @@ export function ReservaPublica({ slug }: { slug: string }) {
       // Recontagem agregada para refletir as vagas já ocupadas pelo pré-cadastro.
       atualizarVagas();
     } catch (error) {
+      console.error(
+        "[reserva-publica] Falha ao concluir pré-cadastro:",
+        {
+          code: error instanceof Error ? (error as { code?: string }).code : "unknown",
+          message: error instanceof Error ? error.message : String(error),
+          nome: formulario.nome,
+          cpf: formulario.cpf,
+          excursao: excursao?.titulo,
+          excursaoId: excursao?.id,
+          organizadorId: excursao?.organizadorId,
+          pontoEmbarqueId: formulario.pontoEmbarqueId,
+          totalPagantes: formulario.criancas.length + 1,
+        },
+      );
       setErroFormulario(
         error instanceof Error
           ? error.message

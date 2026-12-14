@@ -1553,7 +1553,22 @@ export async function registrarPreCadastro(
     }
   }
 
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (error) {
+    console.error(
+      "[registrarPreCadastro] Falha ao gravar no Firestore:",
+      {
+        code: error instanceof Error ? (error as { code?: string }).code : "unknown",
+        message: error instanceof Error ? error.message : String(error),
+        operacao: "batch.commit",
+        organizadorId,
+        excursaoId: excursao.id,
+        totalPassageiros: correspondencias.length,
+      },
+    );
+    throw error;
+  }
 
   return {
     excursaoId: excursao.id,
