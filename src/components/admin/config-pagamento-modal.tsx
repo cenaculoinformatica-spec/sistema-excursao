@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  Check,
-  CircleCheck,
-  Landmark,
-  LoaderCircle,
-  Save,
-  Wallet,
-} from "lucide-react";
+import { Check, CircleCheck, Landmark, LoaderCircle, Save, Wallet, X } from "lucide-react";
 
 import {
   CardPagamentoConfirmacao,
@@ -19,7 +12,6 @@ import {
   btnSecondary,
   Field,
   inputClass,
-  Modal,
 } from "@/components/admin/ui";
 import { apenasDigitos } from "@/lib/reserva";
 import {
@@ -85,6 +77,10 @@ function Toggle({
  * Modal do painel (/admin) para o organizador configurar as formas e condições
  * de pagamento gravadas em `organizadores/{uid}.configPagamento`. Inclui
  * pré-visualização de como o passageiro verá as instruções na reserva.
+ *
+ * Estrutura: overlay fixo centralizado, cartão com altura limitada (90vh),
+ * cabeçalho visível, corpo rolável e rodapé fixo com Cancelar/Salvar sempre
+ * acessíveis, sem cortar no topo nem embaixo.
  */
 export function ConfigPagamentoModal({
   organizador,
@@ -109,6 +105,22 @@ export function ConfigPagamentoModal({
     const timer = window.setTimeout(() => onClose(), 1200);
     return () => window.clearTimeout(timer);
   }, [salvo, onClose]);
+
+  // Fecha com ESC e impede scroll do body enquanto aberto.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
 
   function atualizar(campo: keyof ConfigPagamento, valor: unknown) {
     setForm((atual) => ({ ...atual, [campo]: valor }));
@@ -153,232 +165,271 @@ export function ConfigPagamentoModal({
   }
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="xl"
-      title="Formas de pagamento"
-      description="Essas opções aparecem na página pública de reserva e na passagem digital dos seus passageiros."
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[1px] overflow-y-auto sm:p-6"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {erro ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-200"
-          >
-            {erro}
-          </div>
-        ) : null}
-
-        {salvo ? (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300"
-          >
-            <CircleCheck className="size-4 shrink-0" />
-            Configuração salva! Seus passageiros já verão as opções atualizadas.
-          </div>
-        ) : null}
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Formulário */}
-          <div className="space-y-6">
-            <section className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
-              <Toggle
-                ativo={form.pixAtivo}
-                onChange={(valor) => atualizar("pixAtivo", valor)}
-                label="Aceitar Pix"
-                hint="Mostra a chave PIX na reserva e na passagem digital."
-              />
-              {form.pixAtivo ? (
-                <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-white/10">
-                  <Field label="Tipo da chave">
-                    <select
-                      className={inputClass}
-                      value={form.pixTipoChave ?? ""}
-                      onChange={(event) =>
-                        atualizar(
-                          "pixTipoChave",
-                          (event.target.value || undefined) as
-                            | TipoChavePix
-                            | undefined,
-                        )
-                      }
-                    >
-                      <option value="">Não informar</option>
-                      {TIPOS_CHAVE_PIX.map((tipo) => (
-                        <option key={tipo} value={tipo}>
-                          {TIPO_CHAVE_PIX_LABEL[tipo]}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Chave PIX">
-                    <input
-                      className={inputClass}
-                      value={form.pixChave ?? ""}
-                      onChange={(event) =>
-                        atualizar("pixChave", event.target.value)
-                      }
-                      placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
-                      required={form.pixAtivo}
-                    />
-                  </Field>
-                  <Field label="Titular da conta">
-                    <input
-                      className={inputClass}
-                      value={form.pixTitular ?? ""}
-                      onChange={(event) =>
-                        atualizar("pixTitular", event.target.value)
-                      }
-                      placeholder="Nome do titular"
-                    />
-                  </Field>
-                  <Field label="Banco">
-                    <input
-                      className={inputClass}
-                      value={form.pixBanco ?? ""}
-                      onChange={(event) =>
-                        atualizar("pixBanco", event.target.value)
-                      }
-                      placeholder="Ex.: Nubank, Banco do Brasil"
-                    />
-                  </Field>
-                </div>
-              ) : null}
-            </section>
-
-            <section className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
-              <Toggle
-                ativo={form.linkPagamentoAtivo}
-                onChange={(valor) => atualizar("linkPagamentoAtivo", valor)}
-                label="Aceitar link de pagamento"
-                hint="Cartão/Pix online via Mercado Pago, PagSeguro etc."
-              />
-              {form.linkPagamentoAtivo ? (
-                <div className="grid gap-3 border-t border-slate-100 pt-4 dark:border-white/10">
-                  <Field label="URL do link de pagamento">
-                    <input
-                      type="url"
-                      className={inputClass}
-                      value={form.linkPagamentoUrl ?? ""}
-                      onChange={(event) =>
-                        atualizar("linkPagamentoUrl", event.target.value)
-                      }
-                      placeholder="https://..."
-                      required={form.linkPagamentoAtivo}
-                    />
-                  </Field>
-                  <Field label="Descrição exibida" hint='Ex.: "Cartão em até 6x via Mercado Pago".'>
-                    <input
-                      className={inputClass}
-                      value={form.linkPagamentoDescricao ?? ""}
-                      onChange={(event) =>
-                        atualizar("linkPagamentoDescricao", event.target.value)
-                      }
-                      placeholder="Cartão em até 6x via Mercado Pago"
-                    />
-                  </Field>
-                </div>
-              ) : null}
-            </section>
-
-            <section className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
-              <Toggle
-                ativo={form.dinheiroEmbarqueAtivo}
-                onChange={(valor) => atualizar("dinheiroEmbarqueAtivo", valor)}
-                label="Aceitar dinheiro no embarque"
-                hint="Informa aos passageiros que o pagamento em espécie é aceito no dia da viagem."
-              />
-            </section>
-
-            <section className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
-              <Field
-                label="Condições de pagamento"
-                hint='Ex.: "Entrada de 30% para garantir a vaga e restante até 5 dias antes da viagem". Aparece na reserva e na passagem.'
-              >
-                <textarea
-                  className={`${inputClass} min-h-20 resize-y`}
-                  value={form.condicoesTexto ?? ""}
-                  onChange={(event) =>
-                    atualizar("condicoesTexto", event.target.value)
-                  }
-                  placeholder="Entrada de 30% para garantir a vaga e restante até 5 dias antes da viagem"
-                />
-              </Field>
-              <Field
-                label="WhatsApp para receber comprovantes"
-                hint="Com DDD, somente números. Se vazio, usa o número global do sistema."
-              >
-                <input
-                  className={inputClass}
-                  inputMode="tel"
-                  value={form.whatsappComprovante ?? ""}
-                  onChange={(event) =>
-                    atualizar("whatsappComprovante", event.target.value)
-                  }
-                  placeholder="(51) 99999-9999"
-                />
-              </Field>
-            </section>
-
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end dark:border-white/10">
-              <button
-                type="button"
-                onClick={onClose}
-                className={btnSecondary}
-                disabled={salvando}
-              >
-                Cancelar
-              </button>
-              <button type="submit" disabled={salvando || salvo} className={btnPrimary}>
-                {salvando ? (
-                  <LoaderCircle className="size-4 animate-spin" />
-                ) : salvo ? (
-                  <Check className="size-4" />
-                ) : (
-                  <Save className="size-4" />
-                )}
-                {salvo ? "Salvo!" : "Salvar formas de pagamento"}
-              </button>
-            </div>
-          </div>
-
-          {/* Pré-visualização de como o passageiro verá */}
-          <div className="space-y-4">
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
-              <Wallet className="size-4 text-orange-600" />
-              Pré-visualização para o passageiro
-            </p>
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-3 dark:border-white/15 dark:bg-white/[0.02]">
-              <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                Antes de enviar o formulário de reserva
-              </p>
-              <FormasPagamentoBloco config={form} />
-            </div>
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-3 dark:border-white/15 dark:bg-white/[0.02]">
-              <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                Tela de confirmação após a reserva
-              </p>
-              <CardPagamentoConfirmacao
-                config={form}
-                excursao={{
-                  titulo: "Nome da excursão",
-                  destino: "Destino",
-                  dataSaida: new Date().toISOString().slice(0, 10),
-                }}
-                nomePassageiro="Nome do passageiro"
-                valorTotal={890}
-              />
-            </div>
-            <p className="flex items-start gap-1.5 px-1 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
-              <Landmark className="mt-0.5 size-3 shrink-0" />
-              Os exemplos acima usam dados fictícios; na página real aparecem o
-              nome do passageiro, a excursão e o valor da reserva.
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Formas de pagamento"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900"
+      >
+        {/* Cabeçalho (sempre visível) */}
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5 shrink-0 dark:border-white/10">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
+              Formas de pagamento
+            </h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Essas opções aparecem na página pública de reserva e na passagem
+              digital dos seus passageiros.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+            aria-label="Fechar"
+          >
+            <X className="size-5" />
+          </button>
         </div>
-      </form>
-    </Modal>
+
+        {/* Corpo rolável */}
+        <div className="overflow-y-auto flex-1 px-6 py-5">
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {erro ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-200"
+              >
+                {erro}
+              </div>
+            ) : null}
+
+            {salvo ? (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300"
+              >
+                <CircleCheck className="size-4 shrink-0" />
+                Configuração salva! Seus passageiros já verão as opções atualizadas.
+              </div>
+            ) : null}
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Formulário */}
+              <div className="space-y-6">
+                <section className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+                  <Toggle
+                    ativo={form.pixAtivo}
+                    onChange={(valor) => atualizar("pixAtivo", valor)}
+                    label="Aceitar Pix"
+                    hint="Mostra a chave PIX na reserva e na passagem digital."
+                  />
+                  {form.pixAtivo ? (
+                    <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-white/10">
+                      <Field label="Tipo da chave">
+                        <select
+                          className={inputClass}
+                          value={form.pixTipoChave ?? ""}
+                          onChange={(event) =>
+                            atualizar(
+                              "pixTipoChave",
+                              (event.target.value || undefined) as
+                                | TipoChavePix
+                                | undefined,
+                            )
+                          }
+                        >
+                          <option value="">Não informar</option>
+                          {TIPOS_CHAVE_PIX.map((tipo) => (
+                            <option key={tipo} value={tipo}>
+                              {TIPO_CHAVE_PIX_LABEL[tipo]}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Chave PIX">
+                        <input
+                          className={inputClass}
+                          value={form.pixChave ?? ""}
+                          onChange={(event) =>
+                            atualizar("pixChave", event.target.value)
+                          }
+                          placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+                          required={form.pixAtivo}
+                        />
+                      </Field>
+                      <Field label="Titular da conta">
+                        <input
+                          className={inputClass}
+                          value={form.pixTitular ?? ""}
+                          onChange={(event) =>
+                            atualizar("pixTitular", event.target.value)
+                          }
+                          placeholder="Nome do titular"
+                        />
+                      </Field>
+                      <Field label="Banco">
+                        <input
+                          className={inputClass}
+                          value={form.pixBanco ?? ""}
+                          onChange={(event) =>
+                            atualizar("pixBanco", event.target.value)
+                          }
+                          placeholder="Ex.: Nubank, Banco do Brasil"
+                        />
+                      </Field>
+                    </div>
+                  ) : null}
+                </section>
+
+                <section className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+                  <Toggle
+                    ativo={form.linkPagamentoAtivo}
+                    onChange={(valor) => atualizar("linkPagamentoAtivo", valor)}
+                    label="Aceitar link de pagamento"
+                    hint="Cartão/Pix online via Mercado Pago, PagSeguro etc."
+                  />
+                  {form.linkPagamentoAtivo ? (
+                    <div className="grid gap-3 border-t border-slate-100 pt-4 dark:border-white/10">
+                      <Field label="URL do link de pagamento">
+                        <input
+                          type="url"
+                          className={inputClass}
+                          value={form.linkPagamentoUrl ?? ""}
+                          onChange={(event) =>
+                            atualizar("linkPagamentoUrl", event.target.value)
+                          }
+                          placeholder="https://..."
+                          required={form.linkPagamentoAtivo}
+                        />
+                      </Field>
+                      <Field label="Descrição exibida" hint='Ex.: "Cartão em até 6x via Mercado Pago".'>
+                        <input
+                          className={inputClass}
+                          value={form.linkPagamentoDescricao ?? ""}
+                          onChange={(event) =>
+                            atualizar("linkPagamentoDescricao", event.target.value)
+                          }
+                          placeholder="Cartão em até 6x via Mercado Pago"
+                        />
+                      </Field>
+                    </div>
+                  ) : null}
+                </section>
+
+                <section className="rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+                  <Toggle
+                    ativo={form.dinheiroEmbarqueAtivo}
+                    onChange={(valor) => atualizar("dinheiroEmbarqueAtivo", valor)}
+                    label="Aceitar dinheiro no embarque"
+                    hint="Informa aos passageiros que o pagamento em espécie é aceito no dia da viagem."
+                  />
+                </section>
+
+                <section className="space-y-3 rounded-2xl border border-slate-200 p-4 dark:border-white/10">
+                  <Field
+                    label="Condições de pagamento"
+                    hint='Ex.: "Entrada de 30% para garantir a vaga e restante até 5 dias antes da viagem". Aparece na reserva e na passagem.'
+                  >
+                    <textarea
+                      className={`${inputClass} min-h-20 resize-y`}
+                      value={form.condicoesTexto ?? ""}
+                      onChange={(event) =>
+                        atualizar("condicoesTexto", event.target.value)
+                      }
+                      placeholder="Entrada de 30% para garantir a vaga e restante até 5 dias antes da viagem"
+                    />
+                  </Field>
+                  <Field
+                    label="WhatsApp para receber comprovantes"
+                    hint="Com DDD, somente números. Se vazio, usa o número global do sistema."
+                  >
+                    <input
+                      className={inputClass}
+                      inputMode="tel"
+                      value={form.whatsappComprovante ?? ""}
+                      onChange={(event) =>
+                        atualizar("whatsappComprovante", event.target.value)
+                      }
+                      placeholder="(51) 99999-9999"
+                    />
+                  </Field>
+                </section>
+              </div>
+
+              {/* Pré-visualização de como o passageiro verá */}
+              <div className="space-y-4">
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                  <Wallet className="size-4 text-orange-600" />
+                  Pré-visualização para o passageiro
+                </p>
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-3 dark:border-white/15 dark:bg-white/[0.02]">
+                  <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                    Antes de enviar o formulário de reserva
+                  </p>
+                  <FormasPagamentoBloco config={form} />
+                </div>
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-3 dark:border-white/15 dark:bg-white/[0.02]">
+                  <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                    Tela de confirmação após a reserva
+                  </p>
+                  <CardPagamentoConfirmacao
+                    config={form}
+                    excursao={{
+                      titulo: "Nome da excursão",
+                      destino: "Destino",
+                      dataSaida: new Date().toISOString().slice(0, 10),
+                    }}
+                    nomePassageiro="Nome do passageiro"
+                    valorTotal={890}
+                  />
+                </div>
+                <p className="flex items-start gap-1.5 px-1 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+                  <Landmark className="mt-0.5 size-3 shrink-0" />
+                  Os exemplos acima usam dados fictícios; na página real aparecem o
+                  nome do passageiro, a excursão e o valor da reserva.
+                </p>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        {/* Rodapé fixo com Cancelar e Salvar (sempre acessíveis) */}
+        <div
+          className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end shrink-0 px-6 py-4 dark:border-white/10 dark:bg-slate-900/80"
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={salvando}
+            className={btnSecondary}
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={salvando || salvo}
+            className={btnPrimary}
+          >
+            {salvando ? (
+              <LoaderCircle className="size-4 animate-spin" />
+            ) : salvo ? (
+              <Check className="size-4" />
+            ) : (
+              <Save className="size-4" />
+            )}
+            {salvo ? "Salvo!" : "Salvar formas de pagamento"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
