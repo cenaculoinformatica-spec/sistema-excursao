@@ -22,6 +22,7 @@ import {
 
 import { getDb } from "@/lib/firebase";
 import { calcularProjecaoPacotes } from "@/lib/financeiro";
+import { novoId } from "@/lib/admin";
 import {
   normalizarTipoChavePix,
   sanitizarConfigPagamento,
@@ -531,12 +532,61 @@ function normalizeConfigPagamento(
   return config;
 }
 
+/**
+ * Normaliza `pontosEmbarquePadrao` lido do Firestore. Retorna `undefined` se
+ * o campo não existir ou não for um array. Cada ponto válido mantém `id`,
+ * `nome` e os campos opcionais `referencia` e `horarioPadrao`.
+ */
+function normalizePontosEmbarquePadrao(
+  value: unknown,
+): PontoEmbarqueSalvo[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const pontos: PontoEmbarqueSalvo[] = [];
+
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+
+    const raw = item as Record<string, unknown>;
+    const nome = str(raw.nome).trim();
+    if (!nome) {
+      continue;
+    }
+
+    const ponto: PontoEmbarqueSalvo = {
+      id: str(raw.id) || novoId("ponto-padrao"),
+      nome,
+    };
+
+    const referencia = str(raw.referencia).trim();
+    if (referencia) {
+      ponto.referencia = referencia;
+    }
+
+    const horarioPadrao = str(raw.horarioPadrao).trim();
+    if (horarioPadrao) {
+      ponto.horarioPadrao = horarioPadrao;
+    }
+
+    pontos.push(ponto);
+  }
+
+  return pontos;
+}
+
 function toOrganizador(snapshot: {
   id: string;
   data: () => DocumentData;
 }): Organizacao {
   const raw = snapshot.data();
   const configPagamento = normalizeConfigPagamento(raw.configPagamento);
+  const pontosEmbarquePadrao = normalizePontosEmbarquePadrao(
+    raw.pontosEmbarquePadrao,
+  );
 
   return {
     uid: snapshot.id,
@@ -546,6 +596,7 @@ function toOrganizador(snapshot: {
     nomeAgencia: str(raw.nomeAgencia) || str(raw.nome) || "Minha Agência",
     slug: str(raw.slug) || snapshot.id,
     ...(configPagamento ? { configPagamento } : {}),
+    ...(pontosEmbarquePadrao ? { pontosEmbarquePadrao } : {}),
     criadoEm: (raw.criadoEm as Timestamp | null | undefined) ?? null,
     atualizadoEm: (raw.atualizadoEm as Timestamp | null | undefined) ?? null,
   };
@@ -663,10 +714,51 @@ export function subscribeOrganizador(
  * de pagamento). O objeto `configPagamento` é sanitizado antes da escrita para
  * nunca gravar chaves `undefined` (compatível com `ignoreUndefinedProperties`).
  */
+/**
+ * Sanitiza `pontosEmbarquePadrao` antes da gravação no Firestore. Remove
+ * pontos sem nome e nunca grava chaves `undefined`.
+ */
+function sanitizarPontosEmbarquePadrao(
+  pontos: PontoEmbarqueSalvo[] | undefined,
+): PontoEmbarqueSalvo[] | undefined {
+  if (!pontos || pontos.length === 0) {
+    return undefined;
+  }
+
+  const limpos: PontoEmbarqueSalvo[] = [];
+
+  for (const ponto of pontos) {
+    const nome = ponto.nome?.trim();
+    if (!nome) {
+      continue;
+    }
+
+    const limpo: PontoEmbarqueSalvo = {
+      id: ponto.id || novoId("ponto-padrao"),
+      nome,
+    };
+
+    if (ponto.referencia?.trim()) {
+      limpo.referencia = ponto.referencia.trim();
+    }
+
+    if (ponto.horarioPadrao?.trim()) {
+      limpo.horarioPadrao = ponto.horarioPadrao.trim();
+    }
+
+    limpos.push(limpo);
+  }
+
+  return limpos.length > 0 ? limpos : undefined;
+}
+
 export async function updateOrganizador(
   uid: string,
   changes: Partial<
-    Pick<Organizacao, "nomeAgencia" | "nome" | "fotoUrl" | "configPagamento">
+    Pick<
+      Organizacao,
+      "nomeAgencia" | "nome" | "fotoUrl" | "configPagamento" | "pontosEmbarquePadrao"
+    >
   >,
 ): Promise<void> {
   const dados: Record<string, unknown> = {
@@ -678,6 +770,11 @@ export async function updateOrganizador(
   if (changes.fotoUrl !== undefined) dados.fotoUrl = changes.fotoUrl;
   if (changes.configPagamento !== undefined) {
     dados.configPagamento = sanitizarConfigPagamento(changes.configPagamento);
+  }
+  if (changes.pontosEmbarquePadrao !== undefined) {
+    dados.pontosEmbarquePadrao = sanitizarPontosEmbarquePadrao(
+      changes.pontosEmbarquePadrao,
+    );
   }
 
   await updateDoc(doc(getDb(), COLLECTIONS.organizadores, uid), dados);

@@ -49,6 +49,7 @@ import {
   type Excursao,
   type ExcursaoInput,
   type MidiaExcursao,
+  type PontoEmbarqueSalvo,
   type StatusExcursao,
   type TipoViagem,
 } from "@/types";
@@ -193,6 +194,8 @@ export function ExcursaoFormModal({
   const [linkExterno, setLinkExterno] = useState("");
   const [criada, setCriada] = useState<ExcursaoCriada | null>(null);
   const [linkCopiado, setLinkCopiado] = useState(false);
+  const [pontosEmbarquePadrao, setPontosEmbarquePadrao] =
+    useState<PontoEmbarqueSalvo[]>([]);
   const inputMidiaRef = useRef<HTMLInputElement>(null);
 
   const editando = Boolean(excursao);
@@ -208,6 +211,14 @@ export function ExcursaoFormModal({
     const timeoutId = window.setTimeout(() => setLinkCopiado(false), 3500);
     return () => window.clearTimeout(timeoutId);
   }, [linkCopiado]);
+
+  // Carrega os pontos de embarque padrão do organizador (reutilizáveis).
+  useEffect(() => {
+    if (!organizador) {
+      return;
+    }
+    setPontosEmbarquePadrao(organizador.pontosEmbarquePadrao ?? []);
+  }, [organizador]);
 
   // Recalcula a cada digitação: valor do pacote, vagas e custos.
   const projecaoPacotes = calcularProjecaoPacotes({
@@ -273,6 +284,26 @@ export function ExcursaoFormModal({
           id: novoId("ponto"),
           nome: "",
           horario: "",
+          ordem: atual.pontosEmbarque.length + 1,
+        },
+      ],
+    }));
+  }
+
+  /**
+   * Aplica um ponto de embarque padrão salvo pelo organizador à lista de
+   * pontos desta excursão, preservando o nome e o horário padrão (que podem
+   * ser editados depois sem afetar o ponto salvo).
+   */
+  function aplicarPontoPadrao(pontoSalvo: PontoEmbarqueSalvo) {
+    setForm((atual) => ({
+      ...atual,
+      pontosEmbarque: [
+        ...atual.pontosEmbarque,
+        {
+          id: novoId("ponto"),
+          nome: pontoSalvo.nome,
+          horario: pontoSalvo.horarioPadrao ?? "",
           ordem: atual.pontosEmbarque.length + 1,
         },
       ],
@@ -1110,6 +1141,48 @@ export function ExcursaoFormModal({
             )}
           </div>
         </section>
+
+        {pontosEmbarquePadrao.length > 0 ? (
+          <section className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <MapPin className="size-4" />
+                Pontos salvos da agência
+              </h3>
+              <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+                Clique em um ponto para aplicá-lo rapidamente a esta excursão.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {pontosEmbarquePadrao.map((ponto) => (
+                <button
+                  key={ponto.id}
+                  type="button"
+                  onClick={() => void aplicarPontoPadrao(ponto)}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition ${
+                    ponto.horarioPadrao
+                      ? "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 dark:border-white/10 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-white/10"
+                      : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-400/25 dark:bg-emerald-400/10 dark:text-emerald-300 dark:hover:bg-emerald-200"
+                  }`}
+                >
+                  <span className="font-semibold">{ponto.nome}</span>
+                  {ponto.referencia ? (
+                    <span
+                      className="text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                    >
+                      — {ponto.referencia}
+                    </span>
+                  ) : null}
+                  {ponto.horarioPadrao ? (
+                    <span className="text-[11px] font-medium">
+                      {ponto.horarioPadrao}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <section>
           <div className="flex flex-wrap items-center justify-between gap-2">

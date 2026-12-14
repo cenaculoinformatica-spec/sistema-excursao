@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LoaderCircle,
   LogOut,
+  MapPin,
   Pencil,
   Wallet,
   X,
@@ -18,11 +19,12 @@ import {
 
 import { useAuth } from "@/components/auth/auth-provider";
 import { ConfigPagamentoModal } from "@/components/admin/config-pagamento-modal";
+import { PontosEmbarquePadraoModal } from "@/components/admin/pontos-embarque-padrao-modal";
 import { inputClass } from "@/components/admin/ui";
 import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
 import { copiarTexto } from "@/lib/share";
 import { updateOrganizador } from "@/services/firestore";
-import type { ConfigPagamento } from "@/types";
+import type { ConfigPagamento, PontoEmbarqueSalvo } from "@/types";
 
 /**
  * Cabeçalho da área administrativa: mostra a conta Google logada, permite
@@ -43,6 +45,10 @@ export function AdminHeader() {
   // no próximo login, então mantemos a versão atualizada localmente).
   const [configPagamentoSalva, setConfigPagamentoSalva] =
     useState<ConfigPagamento | null>(null);
+  const [modalPontosAberto, setModalPontosAberto] = useState(false);
+  // Pontos de embarque padrão salvos nesta sessão.
+  const [pontosEmbarquePadraoSalvos, setPontosEmbarquePadraoSalvos] =
+    useState<PontoEmbarqueSalvo[]>([]);
 
   useEffect(() => {
     if (organizador) {
@@ -227,6 +233,18 @@ export function AdminHeader() {
             )}
             {linkCopiado ? "Copiado!" : "Meu catálogo"}
           </button>
+
+          {/* Pontos de embarque padrão do organizador (reutilizáveis em excursões) */}
+          <button
+            type="button"
+            onClick={() => setModalPontosAberto(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+            title="Cadastrar, editar e remover pontos de embarque padrão para agilizar novas excursões"
+          >
+            <MapPin className="size-3.5" />
+            Pontos de embarque
+          </button>
+
           <Link
             href={linkCatalogo}
             target="_blank"
@@ -265,6 +283,20 @@ export function AdminHeader() {
           }}
           onClose={() => setModalPagamentoAberto(false)}
           onSalvo={(config) => setConfigPagamentoSalva(config)}
+        />
+      ) : null}
+
+      {modalPontosAberto ? (
+        <PontosEmbarquePadraoModal
+          organizador={{
+            uid: user.uid,
+            pontosEmbarquePadrao:
+              pontosEmbarquePadraoSalvos ??
+              organizador.pontosEmbarquePadrao ??
+              [],
+          }}
+          onClose={() => setModalPontosAberto(false)}
+          onSalvo={(pontos) => setPontosEmbarquePadraoSalvos(pontos)}
         />
       ) : null}
     </header>
