@@ -80,7 +80,15 @@ export function FormasPagamentoBloco({
         <ul className="mt-3 space-y-2">
           {formas.map((forma) => {
             const Icone = iconesForma[forma.id];
-            const isLink = forma.id === "link" && Boolean(forma.url);
+            const detalheLimpo = forma.detalhe?.trim();
+            const linkUrl =
+              forma.url ||
+              (detalheLimpo && /^https?:\/\//i.test(detalheLimpo)
+                ? detalheLimpo
+                : undefined);
+            const urlValido = Boolean(linkUrl);
+            const [copiandoLink, setCopiandoLink] = useState(false);
+
             return (
               <li
                 key={forma.id}
@@ -95,19 +103,40 @@ export function FormasPagamentoBloco({
                   <span className="block text-sm font-semibold text-slate-900 dark:text-white">
                     {forma.titulo}
                   </span>
-                  {isLink ? (
-                    <a
-                      href={forma.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                      }}
-                      className="block truncate text-xs text-sky-600 dark:text-sky-300 hover:underline"
-                    >
-                      {forma.detalhe}
-                      <ExternalLink className="size-3 inline" />
-                    </a>
+                  {urlValido ? (
+                    <>
+                      <a
+                        href={linkUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                        }}
+                        className="block truncate text-xs text-sky-600 dark:text-sky-300 hover:underline"
+                      >
+                        {linkUrl}
+                        <ExternalLink className="size-3 inline" />
+                      </a>
+                      <div className="flex items-center gap-1 mt-1">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void copiarTexto(linkUrl ?? "");
+                            setCopiandoLink(true);
+                            setTimeout(() => setCopiandoLink(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-1 text-xs text-sky-700 dark:bg-sky-400/10 dark:text-sky-300 transition hover:bg-sky-100"
+                        >
+                          {copiandoLink ? (
+                            <Check className="size-3" />
+                          ) : (
+                            <Copy className="size-3" />
+                          )}
+                          {copiandoLink ? "Copiado!" : "Copiar"}
+                        </button>
+                      </div>
+                    </>
                   ) : forma.detalhe ? (
                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
                       {forma.detalhe}
