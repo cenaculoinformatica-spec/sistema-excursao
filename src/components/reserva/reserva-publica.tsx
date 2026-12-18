@@ -54,7 +54,6 @@ import { formatCurrency, formatDate, formatDateRange } from "@/lib/format";
 import {
   apenasDigitos,
   buildWhatsAppOrganizadorComMensagem,
-  buildWhatsAppOrganizadorUrl,
   normalizarDocumento,
   validarCpf,
 } from "@/lib/reserva";
@@ -1173,18 +1172,14 @@ function ConfirmacaoView({
   configPagamento: ConfigPagamento | null;
   onNovaReserva: () => void;
 }) {
-  const whatsappUrl = buildWhatsAppOrganizadorUrl(
-    {
-      excursao: confirmacao.excursao,
-      passageiros: confirmacao.passageiros,
-      ponto: confirmacao.ponto,
-    },
+  const passageiroPrincipal = confirmacao.passageiros[0]?.nome ?? "";
+  const whatsappUrl = buildWhatsAppOrganizadorComMensagem(
+    `Olá! Fiz o pré-cadastro para "${confirmacao.excursao.titulo}".\nNome: ${passageiroPrincipal}\nPonto de embarque: ${confirmacao.ponto.nome} — ${confirmacao.ponto.horario}\nSegue o comprovante de pagamento.`,
     configPagamento?.whatsappComprovante,
   );
   const totalColo = confirmacao.passageiros.filter(
     (passageiro) => passageiro.tipoPassageiro === "colo",
   ).length;
-  const passageiroPrincipal = confirmacao.passageiros[0]?.nome ?? "";
 
   return (
     <div className="mx-auto max-w-3xl">
