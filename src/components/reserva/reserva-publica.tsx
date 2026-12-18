@@ -894,6 +894,13 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
     .filter((midia) => midia.tipo === "imagem")
     .map((midia) => midia.url);
 
+  // Reseta o índice quando o lightbox fecha, para não reabrir no último slide.
+  useEffect(() => {
+    if (!lightboxAberto) {
+      setIndiceLightbox(0);
+    }
+  }, [lightboxAberto]);
+
   if (urlsImagens.length === 0) {
     return null;
   }
@@ -922,7 +929,8 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
               {midia.tipo === "imagem" ? (
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(event) => {
+                    event.stopPropagation();
                     setIndiceLightbox(urlsImagens.indexOf(midia.url));
                     setLightboxAberto(true);
                   }}
