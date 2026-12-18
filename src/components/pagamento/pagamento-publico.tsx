@@ -255,6 +255,11 @@ export function CardPagamentoConfirmacao({
           href={linkUrlNormalizado}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={(event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            window.open(linkUrlNormalizado, "_blank", "noopener,noreferrer");
+          }}
           className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 transition hover:bg-sky-100 dark:border-sky-400/25 dark:bg-sky-400/10 dark:hover:bg-sky-400/20"
         >
           <span className="flex items-center gap-2.5">
@@ -383,6 +388,11 @@ export function CardPagamentoSaldo({
             href={linkUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(event) => {
+              event.stopPropagation();
+              event.preventDefault();
+              window.open(linkUrl, "_blank", "noopener,noreferrer");
+            }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-orange-700"
           >
             <CreditCard className="size-3.5" />
