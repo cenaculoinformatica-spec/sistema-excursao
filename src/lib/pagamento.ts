@@ -61,10 +61,22 @@ export function sanitizarConfigPagamento(config: ConfigPagamento): ConfigPagamen
   return limpo;
 }
 
-/** Garante protocolo https:// em URLs de pagamento digitadas sem protocolo. */
+/** Esquemas de URL considerados seguros para abertura pelo usuário. */
+const ESQUEMAS_SEGUROS = ["http:", "https:"];
+
+/**
+ * Normaliza uma URL de pagamento: adiciona `https://` se faltar protocolo,
+ * trim espaços e bloqueia esquemas inseguros (ex.: `javascript:`, `data:`).
+ * Retorna `null` se a URL for vazia ou insegura.
+ */
 export function normalizarUrlPagamento(url: string | null | undefined): string | null {
   const limpo = (url ?? "").trim();
   if (!limpo) {
+    return null;
+  }
+  // Bloqueia esquemas inseguros antes de qualquer outra coisa.
+  const esquema = limpo.match(/^([a-z][a-z0-9+.-]*):/i)?.[1]?.toLowerCase();
+  if (esquema && !ESQUEMAS_SEGUROS.includes(esquema)) {
     return null;
   }
   if (!/^https?:\/\//i.test(limpo)) {

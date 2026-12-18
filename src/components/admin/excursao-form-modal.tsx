@@ -21,6 +21,7 @@ import {
   Video,
   Wallet,
   WandSparkles,
+  ZoomIn,
 } from "lucide-react";
 
 import { useAuth } from "@/components/auth/auth-provider";
@@ -61,6 +62,7 @@ import {
   inputClass,
   Modal,
 } from "@/components/admin/ui";
+import { Lightbox } from "@/components/lightbox/lightbox";
 
 interface PontoForm {
   id: string;
@@ -197,6 +199,8 @@ export function ExcursaoFormModal({
   const [pontosEmbarquePadrao, setPontosEmbarquePadrao] =
     useState<PontoEmbarqueSalvo[]>([]);
   const inputMidiaRef = useRef<HTMLInputElement>(null);
+  const [lightboxAberto, setLightboxAberto] = useState(false);
+  const [indiceLightbox, setIndiceLightbox] = useState(0);
 
   const editando = Boolean(excursao);
   const enviandoMidias = uploads.length > 0;
@@ -1431,77 +1435,106 @@ export function ExcursaoFormModal({
             </p>
           ) : (
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {midias.map((midia, index) => (
-                <figure
-                  key={`${midia.publicId || midia.url}-${index}`}
-                  className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
-                >
-                  <div className="aspect-video bg-slate-950">
-                    {midia.tipo === "imagem" ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={midia.url}
-                        alt={midia.nome}
-                        loading="lazy"
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <video
-                        src={midia.url}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="size-full object-cover"
-                      />
-                    )}
-                  </div>
-                  <figcaption className="flex items-center justify-between gap-2 px-2.5 py-2">
-                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              {midias.length > 0 ? (
+                midias.map((midia, index) => (
+                  <figure
+                    key={`${midia.publicId || midia.url}-${index}`}
+                    className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
+                  >
+                    <div className="aspect-video bg-slate-950 cursor-pointer hover:opacity-90 transition group">
                       {midia.tipo === "imagem" ? (
-                        <ImagePlus className="size-3.5 shrink-0 text-sky-500" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const urlsImagens = midias
+                              .filter((m) => m.tipo === "imagem")
+                              .map((m) => m.url);
+                            setIndiceLightbox(urlsImagens.indexOf(midia.url));
+                            setLightboxAberto(true);
+                          }}
+                          className="w-full h-full block"
+                          aria-label={`Ampliar ${midia.nome}`}
+                        >
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={midia.url}
+                            alt={midia.nome}
+                            loading="lazy"
+                            className="size-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end px-3 py-2">
+                            <ZoomIn className="size-4 text-white" />
+                          </div>
+                        </button>
                       ) : (
-                        <Video className="size-3.5 shrink-0 text-violet-500" />
+                        <video
+                          src={midia.url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          className="size-full object-cover"
+                        />
                       )}
-                      <span className="truncate">{midia.nome}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removerMidia(midia)}
-                      className="rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10"
-                      aria-label={`Excluir ${midia.nome}`}
-                    >
-                      <Trash className="size-3.5" />
-                    </button>
-                  </figcaption>
-                </figure>
-              ))}
-
-              {uploads.map((upload) => (
-                <div
-                  key={upload.id}
-                  className="rounded-xl border border-dashed border-orange-300 bg-orange-50/50 p-3 dark:border-orange-400/30 dark:bg-orange-400/5"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                      {upload.nome}
-                    </span>
-                    <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
-                      {upload.progresso}%
-                    </span>
+                    </div>
+                    <figcaption className="flex items-center justify-between gap-2 px-2.5 py-2">
+                      <span className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        {midia.tipo === "imagem" ? (
+                          <ImagePlus className="size-3.5 shrink-0 text-sky-500" />
+                        ) : (
+                          <Video className="size-3.5 shrink-0 text-violet-500" />
+                        )}
+                        <span className="truncate">{midia.nome}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removerMidia(midia)}
+                        className="rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10"
+                        aria-label={`Excluir ${midia.nome}`}
+                      >
+                        <Trash className="size-3.5" />
+                      </button>
+                    </figcaption>
+                  </figure>
+                ))
+              ) : null}
+              {uploads.length > 0 ? (
+                uploads.map((upload) => (
+                  <div
+                    key={upload.id}
+                    className="rounded-xl border border-dashed border-orange-300 bg-orange-50/50 p-3 dark:border-orange-400/30 dark:bg-orange-400/5"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                        {upload.nome}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                        {upload.progresso}%
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-orange-100 dark:bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-orange-500 transition-[width] duration-300"
+                        style={{ width: `${upload.progresso}%` }}
+                      />
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      Enviando para o Cloudinary…
+                    </p>
                   </div>
-                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-orange-100 dark:bg-white/10">
-                    <div
-                      className="h-full rounded-full bg-orange-500 transition-[width] duration-300"
-                      style={{ width: `${upload.progresso}%` }}
-                    />
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    Enviando para o Cloudinary…
-                  </p>
-                </div>
-              ))}
+                ))
+              ) : null}
             </div>
           )}
+
+          {lightboxAberto ? (
+            <Lightbox
+              imagens={midias
+                .filter((m) => m.tipo === "imagem")
+                .map((m) => m.url)}
+              indiceInicial={indiceLightbox}
+              onClose={() => setLightboxAberto(false)}
+            />
+          ) : null}
         </section>
 
         <Field label="Observações">

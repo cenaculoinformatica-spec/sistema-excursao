@@ -19,6 +19,7 @@ import {
   formasPagamentoExibicao,
   mensagemComprovante,
   montarLinkWhatsAppComprovante,
+  normalizarUrlPagamento,
   temInformacaoPagamento,
 } from "@/lib/pagamento";
 import { formatCurrency } from "@/lib/format";
@@ -189,8 +190,8 @@ export function CardPagamentoConfirmacao({
 
   const pixChave = config.pixChave?.trim() ?? "";
   const pixAtivoComChave = config.pixAtivo && pixChave.length > 0;
-  const linkUrl = config.linkPagamentoUrl?.trim() ?? "";
-  const linkAtivo = config.linkPagamentoAtivo && linkUrl.length > 0;
+  const linkUrlNormalizado = normalizarUrlPagamento(config.linkPagamentoUrl);
+  const linkAtivo = config.linkPagamentoAtivo && Boolean(linkUrlNormalizado);
   const condicoes = config.condicoesTexto?.trim();
 
   const whatsappUrl = montarLinkWhatsAppComprovante(
@@ -249,9 +250,9 @@ export function CardPagamentoConfirmacao({
         </div>
       ) : null}
 
-      {linkAtivo ? (
+      {linkAtivo && linkUrlNormalizado ? (
         <a
-          href={linkUrl}
+          href={linkUrlNormalizado}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 transition hover:bg-sky-100 dark:border-sky-400/25 dark:bg-sky-400/10 dark:hover:bg-sky-400/20"
@@ -331,10 +332,7 @@ export function CardPagamentoSaldo({
   }
 
   const pixChave = config.pixAtivo ? config.pixChave?.trim() : "";
-  const linkUrl =
-    config.linkPagamentoAtivo && config.linkPagamentoUrl
-      ? config.linkPagamentoUrl.trim()
-      : "";
+  const linkUrl = normalizarUrlPagamento(config.linkPagamentoUrl);
 
   if (!pixChave && !linkUrl) {
     return null;

@@ -32,6 +32,7 @@ import {
   Users,
   Video,
   Wallet,
+  ZoomIn,
 } from "lucide-react";
 
 import {
@@ -45,6 +46,7 @@ import {
   FormasPagamentoBloco,
 } from "@/components/pagamento/pagamento-publico";
 import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
+import { Lightbox } from "@/components/lightbox/lightbox";
 import { useReservaPublica } from "@/hooks/use-reserva-publica";
 import { calcularIdade, novoId } from "@/lib/admin";
 import { isFirebaseConfigured } from "@/lib/firebase";
@@ -885,6 +887,17 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
     return null;
   }
 
+  const [lightboxAberto, setLightboxAberto] = useState(false);
+  const [indiceLightbox, setIndiceLightbox] = useState(0);
+
+  const urlsImagens = midias
+    .filter((midia) => midia.tipo === "imagem")
+    .map((midia) => midia.url);
+
+  if (urlsImagens.length === 0) {
+    return null;
+  }
+
   return (
     <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-white/10 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -905,15 +918,28 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
               index === 0 ? "sm:col-span-2 lg:col-span-2" : ""
             }`}
           >
-            <div className="aspect-video">
+            <div className="aspect-video cursor-pointer hover:opacity-90 transition group">
               {midia.tipo === "imagem" ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={midia.url}
-                  alt={midia.nome}
-                  loading="lazy"
-                  className="size-full object-cover"
-                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIndiceLightbox(urlsImagens.indexOf(midia.url));
+                    setLightboxAberto(true);
+                  }}
+                  className="w-full h-full block"
+                  aria-label={`Ampliar ${midia.nome}`}
+                >
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={midia.url}
+                    alt={midia.nome}
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end px-3 py-2">
+                    <ZoomIn className="size-4 text-white" />
+                  </div>
+                </button>
               ) : (
                 <video
                   src={midia.url}
@@ -935,6 +961,14 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
           </figure>
         ))}
       </div>
+
+      {lightboxAberto && urlsImagens.length > 0 ? (
+        <Lightbox
+          imagens={urlsImagens}
+          indiceInicial={indiceLightbox}
+          onClose={() => setLightboxAberto(false)}
+        />
+      ) : null}
     </section>
   );
 }
