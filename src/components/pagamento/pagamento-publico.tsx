@@ -80,6 +80,7 @@ export function FormasPagamentoBloco({
         <ul className="mt-3 space-y-2">
           {formas.map((forma) => {
             const Icone = iconesForma[forma.id];
+            const isLink = forma.id === "link" && Boolean(forma.url);
             return (
               <li
                 key={forma.id}
@@ -94,7 +95,20 @@ export function FormasPagamentoBloco({
                   <span className="block text-sm font-semibold text-slate-900 dark:text-white">
                     {forma.titulo}
                   </span>
-                  {forma.detalhe ? (
+                  {isLink ? (
+                    <a
+                      href={forma.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                      }}
+                      className="block truncate text-xs text-sky-600 dark:text-sky-300 hover:underline"
+                    >
+                      {forma.detalhe}
+                      <ExternalLink className="size-3 inline" />
+                    </a>
+                  ) : forma.detalhe ? (
                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
                       {forma.detalhe}
                     </span>
@@ -257,8 +271,6 @@ export function CardPagamentoConfirmacao({
           rel="noopener noreferrer"
           onClick={(event) => {
             event.stopPropagation();
-            event.preventDefault();
-            window.open(linkUrlNormalizado, "_blank", "noopener,noreferrer");
           }}
           className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 transition hover:bg-sky-100 dark:border-sky-400/25 dark:bg-sky-400/10 dark:hover:bg-sky-400/20"
         >
@@ -390,8 +402,6 @@ export function CardPagamentoSaldo({
             rel="noopener noreferrer"
             onClick={(event) => {
               event.stopPropagation();
-              event.preventDefault();
-              window.open(linkUrl, "_blank", "noopener,noreferrer");
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-orange-700"
           >

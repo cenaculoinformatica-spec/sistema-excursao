@@ -117,6 +117,8 @@ export interface FormaPagamentoExibicao {
   id: "pix" | "link" | "dinheiro";
   titulo: string;
   detalhe: string;
+  /** URL normalizada e válida apenas para o tipo "link". */
+  url?: string;
 }
 
 /** Lista as formas aceitas pelo organizador, na ordem de exibição. */
@@ -143,10 +145,12 @@ export function formasPagamentoExibicao(
   }
 
   if (config.linkPagamentoAtivo) {
+    const url = normalizarUrlPagamento(config.linkPagamentoUrl);
     formas.push({
       id: "link",
       titulo: config.linkPagamentoDescricao?.trim() || "Link de pagamento",
       detalhe: config.linkPagamentoUrl?.trim() || "",
+      url: url ?? undefined,
     });
   }
 

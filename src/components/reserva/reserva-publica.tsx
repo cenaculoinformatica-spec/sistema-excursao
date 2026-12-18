@@ -698,7 +698,10 @@ export function ReservaPublica({ slug }: { slug: string }) {
                         </div>
                         <button
                           type="button"
-                          onClick={adicionarCrianca}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            adicionarCrianca();
+                          }}
                           className={btnSecondary}
                         >
                           <Plus className="size-4" />
@@ -729,9 +732,10 @@ export function ReservaPublica({ slug }: { slug: string }) {
                                   </p>
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      removerCrianca(crianca.id)
-                                    }
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      removerCrianca(crianca.id);
+                                    }}
                                     className="rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-100 dark:hover:bg-rose-400/10"
                                     aria-label={`Remover criança ${index + 1}`}
                                   >
@@ -894,12 +898,10 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
     .filter((midia) => midia.tipo === "imagem")
     .map((midia) => midia.url);
 
-  // Reseta o índice quando o lightbox fecha, para não reabrir no último slide.
-  useEffect(() => {
-    if (!lightboxAberto) {
-      setIndiceLightbox(0);
-    }
-  }, [lightboxAberto]);
+  // Reseta o índice imediatamente quando o lightbox fecha.
+  const resetarIndiceLightbox = () => {
+    setIndiceLightbox(0);
+  };
 
   if (urlsImagens.length === 0) {
     return null;
@@ -937,14 +939,13 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
                   className="w-full h-full block"
                   aria-label={`Ampliar ${midia.nome}`}
                 >
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={midia.url}
                     alt={midia.nome}
                     loading="lazy"
                     className="size-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end px-3 py-2">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end px-3 py-2 pointer-events-none">
                     <ZoomIn className="size-4 text-white" />
                   </div>
                 </button>
@@ -973,8 +974,11 @@ function GaleriaMidias({ midias }: { midias: MidiaExcursao[] }) {
       {lightboxAberto && urlsImagens.length > 0 ? (
         <Lightbox
           imagens={urlsImagens}
-          indiceInicial={indiceLightbox}
-          onClose={() => setLightboxAberto(false)}
+          indiceInicial={0}
+          onClose={() => {
+            resetarIndiceLightbox();
+            setLightboxAberto(false);
+          }}
         />
       ) : null}
     </section>
@@ -1333,7 +1337,10 @@ function ConfirmacaoView({
         <div className="mt-5 flex flex-col items-center justify-center gap-2 sm:flex-row">
           <button
             type="button"
-            onClick={onNovaReserva}
+            onClick={(event) => {
+              event.stopPropagation();
+              onNovaReserva();
+            }}
             className={btnSecondary}
           >
             <Plus className="size-4" />
