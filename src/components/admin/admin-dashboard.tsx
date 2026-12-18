@@ -494,9 +494,10 @@ export function AdminDashboard() {
                     excursao.horarioSaida,
                     excursao.horarioRetorno,
                   )}
-                  <span className="text-slate-300 dark:text-slate-600">·</span>
-                  <code className="font-mono">/{excursao.slug}</code>
                 </p>
+                <span className="mt-0.5 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                  /{excursao.slug}
+                </span>
 
                 <div className="mt-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
                   <div className="flex items-center justify-between text-xs font-medium">
@@ -516,8 +517,8 @@ export function AdminDashboard() {
                     />
                   </div>
                   <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                    {resumo.vagasRestantes} vaga(s) restante(s) ·{" "}
-                    {resumo.totalColo} criança(s) de colo
+                    {resumo.vagasRestantes} vaga{resumo.vagasRestantes !== 1 ? "s" : ""} restante{resumo.vagasRestantes !== 1 ? "s" : ""} {" "}
+                    {resumo.totalColo} criança{resumo.totalColo !== 1 ? "s" : ""} de colo
                   </p>
                 </div>
 

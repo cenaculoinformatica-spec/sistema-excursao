@@ -1,9 +1,10 @@
 import Link from "next/link";
 import {
   ArrowUpRight,
+  BusFront,
   LayoutDashboard,
   Package,
-  ShieldCheck,
+  Wallet,
 } from "lucide-react";
 
 import { LogoVamojunto } from "@/components/brand/logo-vamojunto";
@@ -36,10 +37,6 @@ export default function Home() {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur sm:inline-flex dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
-            <ShieldCheck className="size-4 text-emerald-500" />
-            Login com Google · dados isolados por organizador
-          </span>
           <Link
             href="/login"
             className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
@@ -52,11 +49,7 @@ export default function Home() {
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col items-center justify-center px-6 pb-20 text-center">
         <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
-          <span className="relative flex size-2">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-orange-400 opacity-75" />
-            <span className="relative inline-flex size-2 rounded-full bg-orange-500" />
-          </span>
-          Sistema multi-organizador com Firestore
+          Plataforma completa para agências e guias
         </span>
 
         <h1 className="mt-5 max-w-3xl text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl sm:leading-[1.1] dark:text-white">
@@ -89,12 +82,29 @@ export default function Home() {
             Ver pacotes públicos
           </Link>
         </div>
+
+        <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-3 w-full max-w-4xl">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-white/10 dark:bg-slate-900">
+            <Package className="size-5 mb-2 text-orange-600 dark:text-orange-400" />
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">Catálogo público</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Confira viagens publicadas pelas agências.</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-white/10 dark:bg-slate-900">
+            <BusFront className="size-5 mb-2 text-orange-600 dark:text-orange-400" />
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">Check-in por QR Code</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Valide embarques na porta do veículo.</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-center shadow-sm dark:border-white/10 dark:bg-slate-900">
+            <Wallet className="size-5 mb-2 text-orange-600 dark:text-orange-400" />
+            <p className="text-sm font-semibold text-slate-900 dark:text-white">Controle financeiro</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Acompanhe receita, custos e lucro projetado.</p>
+          </div>
+        </div>
       </main>
 
       <footer className="mt-auto border-t border-slate-200/70 bg-white/40 backdrop-blur dark:border-white/10 dark:bg-slate-950/30">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-6 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between dark:text-slate-400">
-          <p>Gestão de excursões com isolamento por organizador.</p>
-          <p>Next.js App Router · TypeScript · Tailwind CSS · Firebase Auth + Firestore</p>
+          <p>© 2026 VamoJunto · Gestão de Excursões</p>
         </div>
       </footer>
     </div>
