@@ -754,7 +754,22 @@ export function ExcursaoFormModal({
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-7" noValidate>
+        <form
+          onSubmit={handleSubmit}
+          onClick={(event) => {
+            const target = event.target as HTMLElement;
+            if (
+              target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT' ||
+              target.isContentEditable
+            ) {
+              event.stopPropagation();
+            }
+          }}
+          className="space-y-7"
+          noValidate
+        >
         {erro ? (
           <div
             role="alert"
@@ -1441,32 +1456,46 @@ export function ExcursaoFormModal({
                     key={`${midia.publicId || midia.url}-${index}`}
                     className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
                   >
-                    <div className="aspect-video bg-slate-950 hover:opacity-90 transition group">
+                    <div className="aspect-video bg-slate-950 relative hover:opacity-90 transition group">
                       {midia.tipo === "imagem" ? (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            const urlsImagens = midias
-                              .filter((m) => m.tipo === "imagem")
-                              .map((m) => m.url);
-                            setIndiceLightbox(urlsImagens.indexOf(midia.url));
-                            setLightboxAberto(true);
-                          }}
-                          className="w-full h-full block"
-                          aria-label={`Ampliar ${midia.nome}`}
-                        >
-                          // eslint-disable-next-line @next/next/no-img-element
+                        <>
                           <img
                             src={midia.url}
                             alt={midia.nome}
                             loading="lazy"
                             className="size-full object-cover"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                            }}
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition flex items-end px-3 py-2">
-                            <ZoomIn className="size-4 text-white" />
-                          </div>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const target = event.target as HTMLElement;
+                              // Não abrir Lightbox se o alvo for um elemento de formulário
+                              if (
+                                target.tagName === 'INPUT' ||
+                                target.tagName === 'TEXTAREA' ||
+                                target.tagName === 'SELECT' ||
+                                target.isContentEditable
+                              ) {
+                                return;
+                              }
+                              const urlsImagens = midias
+                                .filter((m) => m.tipo === "imagem")
+                                .map((m) => m.url);
+                              setIndiceLightbox(urlsImagens.indexOf(midia.url));
+                              setLightboxAberto(true);
+                            }}
+                            className="absolute inset-0 z-10 w-full h-full bg-black/20 hover:bg-black/40 transition opacity-0 group-hover:opacity-100"
+                            aria-label={`Ampliar ${midia.nome}`}
+                          >
+                            <span className="absolute inset-0 flex items-center justify-center">
+                              <ZoomIn className="size-5 text-white" />
+                            </span>
+                          </button>
+                        </>
                       ) : (
                         <video
                           src={midia.url}
