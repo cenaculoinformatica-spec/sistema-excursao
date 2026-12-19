@@ -1441,11 +1441,12 @@ export function ExcursaoFormModal({
                     key={`${midia.publicId || midia.url}-${index}`}
                     className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]"
                   >
-                    <div className="aspect-video bg-slate-950 cursor-pointer hover:opacity-90 transition group">
+                    <div className="aspect-video bg-slate-950 hover:opacity-90 transition group">
                       {midia.tipo === "imagem" ? (
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={(event) => {
+                            event.stopPropagation();
                             const urlsImagens = midias
                               .filter((m) => m.tipo === "imagem")
                               .map((m) => m.url);
@@ -1487,7 +1488,10 @@ export function ExcursaoFormModal({
                       </span>
                       <button
                         type="button"
-                        onClick={() => removerMidia(midia)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          removerMidia(midia);
+                        }}
                         className="rounded-lg p-1.5 text-rose-500 transition hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-400/10"
                         aria-label={`Excluir ${midia.nome}`}
                       >

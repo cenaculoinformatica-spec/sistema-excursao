@@ -89,6 +89,7 @@ export function Lightbox({
     <div
       className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-black/90 p-4 sm:p-6"
       onMouseDown={(event) => {
+        event.stopPropagation();
         if (event.target === event.currentTarget) {
           onClose();
         }
@@ -97,6 +98,7 @@ export function Lightbox({
       <div
         className="relative flex flex-col items-center justify-center w-full max-w-full max-h-[90vh]"
         onClick={(event) => {
+          event.stopPropagation();
           // Clique na imagem alterna zoom (exceto nos controles).
           if (
             event.target instanceof Element &&
@@ -110,7 +112,10 @@ export function Lightbox({
         {/* Botão fechar (topo direito) */}
         <button
           type="button"
-          onClick={onClose}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClose();
+          }}
           className="absolute top-4 right-4 z-10 rounded-lg p-2 text-white hover:bg-white/20 transition"
           aria-label="Fechar"
         >
@@ -155,7 +160,8 @@ export function Lightbox({
         {podeVoltar ? (
           <button
             type="button"
-            onClick={() => {
+            onClick={(event) => {
+              event.stopPropagation();
               setIndice((atual) => (atual === 0 ? imagens.length - 1 : atual - 1));
               setZoomado(false);
             }}
@@ -170,7 +176,8 @@ export function Lightbox({
         {podeAvancar ? (
           <button
             type="button"
-            onClick={() => {
+            onClick={(event) => {
+              event.stopPropagation();
               setIndice((atual) => (atual === imagens.length - 1 ? 0 : atual + 1));
               setZoomado(false);
             }}
@@ -185,7 +192,10 @@ export function Lightbox({
         {!zoomado && (
           <button
             type="button"
-            onClick={() => setZoomado(true)}
+            onClick={(event) => {
+              event.stopPropagation();
+              setZoomado(true);
+            }}
             className="absolute bottom-4 left-4 z-10 rounded-lg p-2 text-white bg-black/40 hover:bg-black/60 transition"
             aria-label="Alternar zoom"
           >
